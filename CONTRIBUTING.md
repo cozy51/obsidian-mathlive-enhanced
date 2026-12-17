@@ -1,25 +1,17 @@
-# Contributing to MathLive
+# コントリビューション / Contributing
 
-Thanks for helping improve MathLive. Bug reports, feature ideas and pull requests are all welcome.
+不具合の報告、機能の提案、プルリクエストを歓迎します。Bug reports, ideas and pull requests are welcome, in Japanese or English.
 
-## Report a bug
+## 不具合の報告
 
-Open an issue with the **Bug report** template. Include your Obsidian version, the MathLive version, your operating system, the steps that cause the problem, and what you expected to happen. A screenshot or the formula you were editing helps a lot.
+Issue の「不具合の報告」テンプレートを使い、Obsidian とプラグインの版、OS、再現手順、期待した動作を書いてください。編集していた LaTeX やスクリーンショットがあると助かります。
 
-## Suggest a feature
+## プルリクエスト
 
-Open an issue with the **Feature request** template and describe the problem you want solved, not only the solution.
+1. [DEVELOPMENT.md](DEVELOPMENT.md) に従ってビルドし、テスト用の保管庫で動作を確認します。
+2. 1 つのプルリクエストは 1 つの修正・機能にまとめます。
+3. `npm run lint`・`npm test`・`npm run build`・`npm run check:offline` がすべて通ることを確認します。
+4. 機能を追加・変更したら `tests/e2e/` に UI テストを追加し、`npm run test:e2e` を実行します。
+5. UI の文言は `src/i18n/locales/` の日英両方に追加します。
 
-## Send a pull request
-
-1. Follow [DEVELOPMENT.md](DEVELOPMENT.md) to build the plugin and load it in a test vault.
-2. Keep the change focused on one fix or feature.
-3. Run `npm run lint` and `npm run build`. Both must pass with no warnings, because every release is checked by Obsidian's automated review.
-4. Run `npm run test:e2e`. It downloads Obsidian, installs the plugin in a throwaway vault and clicks through every feature. On Linux without a screen it needs `xvfb-run`. If you add or change a feature, add a test for it in `tests/e2e/`.
-5. Describe what you changed and how you tested it in the pull request.
-
-Code follows [Obsidian's plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines). In particular: use `activeDocument` and Obsidian's element helpers (`createEl`, `createDiv`) instead of `document`, use `requestUrl` for network calls, put styles in `styles.css`, and never add telemetry to the plugin.
-
-## Response times
-
-New issues get a first reply within two working days.
+コードは [Obsidian のプラグインガイドライン](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines) に従います。外部サービスとの通信・テレメトリ・アカウント機能は追加しません。

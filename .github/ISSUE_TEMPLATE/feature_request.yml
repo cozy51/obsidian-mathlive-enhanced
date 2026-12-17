@@ -1,16 +1,21 @@
-name: Feature request
-description: Suggest an idea for MathLive
+name: 機能の提案 / Feature request
+description: MathLive Enhanced へのアイデア / An idea for MathLive Enhanced
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: What are you trying to do?
-      description: Describe the problem or the moment where MathLive gets in your way.
+      label: 何をしたいですか / What are you trying to do?
+      description: 困っている場面や作業 / The task or the moment where the plugin gets in your way.
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: What would help?
-      description: Your idea for a solution, if you have one.
+      label: どうなると助かりますか / What would help?
+      description: 解決案があれば / Your idea for a solution, if you have one.
+  - type: textarea
+    id: formula
+    attributes:
+      label: 追加したい数式やテンプレート / Formulas or templates to add
+      description: テンプレート追加の提案なら、式・変数の意味・単位・適用条件と出典 / For templates: formula, variables, units, conditions and a source.

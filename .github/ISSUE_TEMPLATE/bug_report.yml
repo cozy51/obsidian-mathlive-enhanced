@@ -1,50 +1,59 @@
-name: Bug report
-description: Something in MathLive doesn't work as expected
+name: 不具合の報告 / Bug report
+description: MathLive Enhanced が期待どおりに動かない / Something doesn't work as expected
 labels: ["bug"]
 body:
   - type: textarea
     id: what-happened
     attributes:
-      label: What happened?
-      description: What did you do, what did you expect, and what happened instead?
+      label: 何が起きましたか / What happened?
+      description: 何をして、何を期待し、実際にはどうなったか / What you did, expected, and got instead.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
+      label: 再現手順 / Steps to reproduce
       placeholder: |
-        1. Open a note
-        2. Run "Add inline math"
+        1. ノートを開く / Open a note
+        2. 「数式を挿入」を実行 / Run "Insert formula"
         3. ...
     validations:
       required: true
   - type: input
-    id: mathlive-version
+    id: plugin-version
     attributes:
-      label: MathLive version
-      description: Settings -> Community plugins -> MathLive
+      label: MathLive Enhanced のバージョン / version
+      description: 設定 → コミュニティプラグイン / Settings → Community plugins
     validations:
       required: true
   - type: input
     id: obsidian-version
     attributes:
-      label: Obsidian version
-      description: Settings -> About
+      label: Obsidian のバージョン / Obsidian version
+      description: 設定 → 一般 / Settings → General
     validations:
       required: true
   - type: dropdown
     id: os
     attributes:
-      label: Operating system
+      label: OS
       options:
         - Windows
         - macOS
         - Linux
+        - iOS / iPadOS
+        - Android
     validations:
       required: true
+  - type: dropdown
+    id: original
+    attributes:
+      label: 元の MathLive プラグインも有効ですか / Is the original MathLive plugin enabled too?
+      options:
+        - いいえ / No
+        - はい / Yes
   - type: textarea
     id: extra
     attributes:
-      label: Screenshots or formula
-      description: A screenshot, the LaTeX you were editing, or the image you tried to scan.
+      label: スクリーンショットや数式 / Screenshots or formula
+      description: 画面の様子や、編集していた LaTeX / A screenshot or the LaTeX you were editing.

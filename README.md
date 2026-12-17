@@ -1,175 +1,95 @@
-<div align="center">
+# MathLive Enhanced
 
-<img src="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/logo.png" alt="MathLive logo" width="128">
+[English](README.en.md)
 
-<h1>MathLive</h1>
+Obsidian で、Word の数式エディタのように**見たまま数式を作成・編集**できるプラグインです。
+日本語 UI に対応し、機械設計・技術文書でよく使う数式のテンプレートを備えています。
+すべての機能が**オフライン**で動作し、アカウント登録・ログイン・課金は一切ありません。
 
-**Write math in Obsidian visually, and turn screenshots of formulas into LaTeX.**
+数式はノートに標準の `$...$` / `$$...$$` (LaTeX) として保存されるため、**プラグインを無効にしても、GitHub や他のエディタでも、そのまま表示できます**。
 
-[![Downloads](https://img.shields.io/badge/dynamic/json?logo=obsidian&logoColor=white&color=7c3aed&label=downloads&query=%24%5B%22mathlive%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2FHEAD%2Fcommunity-plugin-stats.json)](https://community.obsidian.md/plugins/mathlive)
-[![GitHub stars](https://img.shields.io/github/stars/danzilberdan/obsidian-mathlive?style=flat&logo=github&color=f5c518)](https://github.com/danzilberdan/obsidian-mathlive/stargazers)
-[![Latest release](https://img.shields.io/github/v/release/danzilberdan/obsidian-mathlive?color=10b981&label=release)](https://github.com/danzilberdan/obsidian-mathlive/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/danzilberdan/obsidian-mathlive/ci.yml?branch=master&label=tests)](https://github.com/danzilberdan/obsidian-mathlive/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/danzilberdan/obsidian-mathlive?color=blue)](LICENSE)
+> 本プラグインは [danzilberdan/obsidian-mathlive](https://github.com/danzilberdan/obsidian-mathlive)(MIT License, © 2023 Dan Zilberman)のフォークです。元のプラグインのライブプレビュー内エディタなどのコードを引き継ぎ、日本語化・機能追加・クラウド機能の削除を行いました。プラグイン ID は `mathlive-enhanced` で、元のプラグイン(`mathlive`)とは別のプラグインとしてインストールできます。
 
-[**Install in Obsidian**](https://obsidian.md/plugins?id=mathlive) · [Website](https://mathlive.danz.blog) · [Report a bug](https://github.com/danzilberdan/obsidian-mathlive/issues/new/choose)
+![エディタウィンドウ(ライトテーマ)](docs/images/light-editor.png)
 
-</div>
+## 主な機能
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/note-dark.png">
-    <img src="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/note-light.png" alt="A note with inline and block formulas edited in place by MathLive" width="820">
-  </picture>
-</p>
+- **GUI 数式エディタ**: 分数・累乗・上付き/下付き・平方根・n 乗根・括弧・絶対値・総和・積分・極限・行列・ベクトル・微分・偏微分・三角関数・対数・ギリシャ文字・比較演算子・各種記号・単位・数式内の日本語テキスト
+- **カテゴリ別ツールバー**: 「よく使う」「分数・根号」「総和・積分」「微分・極限」「関数」「行列・ベクトル」「ギリシャ文字」「関係・比較」「記号・矢印」「単位」「文字・装飾」。使うほど「よく使う」に並びます
+- **GUI / LaTeX / 両方** の表示切り替え。双方向に同期し、誤った LaTeX は赤字で指摘して数式を壊しません
+- **既存の数式をその場で編集**: ライブプレビュー・ソースモード・閲覧モードのいずれからも。同じ数式が複数あっても、選んだものだけを変更します
+- 挿入・編集・複製・削除・LaTeX コピー・インライン⇔ブロック変換・確定・キャンセル・元に戻す/やり直し
+- **テンプレート**: 基本数学・機械設計(応力、曲げ、ねじり、断面二次モーメント、たわみ、座屈、動力、ばね、軸受寿命、熱膨張 など)・電気/物理 の 52 種類。変数の意味・単位・適用条件つき。自作テンプレートの追加・編集・削除も可能
+- **お気に入り**: 名前・カテゴリ・説明・タグつきで保存、検索・並べ替え・1 クリック挿入・最近使った数式・JSON エクスポート/インポート
+- **日本語 / English**(自動判定あり)
+- ライト/ダーク/コミュニティテーマに追従
 
-MathLive replaces the LaTeX in your notes with a visual math editor. Click a formula to edit it like you would in a word processor, open a larger editor window with an on-screen math keyboard, or draw a box around a formula in a PDF or slide and scan it straight into your note.
-
-## Features
-
-- **Edit formulas where they are.** Inline `$...$` and block `$$...$$` math turn into live editors in Live Preview. Inline formulas stay at text height, so your paragraphs don't jump around.
-- **Editor window.** A focused editor for longer expressions, with `Ctrl/Cmd + Enter` to insert into the note.
-- **Math keyboard.** An on-screen keyboard for fractions, roots, integrals, Greek letters and symbols.
-- **Scan formulas into LaTeX.** Draw a box around a formula anywhere in Obsidian, such as a PDF you have open, or scan a screenshot from your clipboard. Uses the MathLive cloud scanner or your own self-hosted one.
-- **Find a formula.** Search thousands of formulas from every science by name, by what they do, in your language, or by a bit of LaTeX, and insert one in a click. Free, no account needed. If the library doesn't have it, **Write it with AI** writes it for one credit.
-- **Draw a formula.** Write it by hand on a drawing pad, or pair your phone or tablet once with a QR code and draw on it any time: what you draw goes into the formula you have open. You see the formula as you draw. Uses the MathLive cloud scanner.
-- **Turn PDFs into notes.** Convert lecture slides, papers or scanned handwritten notes into a Markdown note, with every formula as editable LaTeX. Uses the MathLive cloud scanner.
-- **Magic edit.** Pick Magic edit in ✨ AI fill, next to a formula or in the editor window, and type or say what to change, like "square the denominator" or "make it a cube root". An AI rewrites the formula, and Undo puts it back. Uses the MathLive cloud scanner.
-- **Quick Latex shorthands.** Type `al` and Space for `\alpha`, `sq` for a square root, or your own shorthands, in the visual editor and in typed LaTeX. Imports your Quick Latex shortcuts and works alongside Latex Suite.
-- **Works on phones and tablets.** The same editor and math keyboard run in Obsidian for iOS and Android. Scan a formula from a photo, either a new one from the camera or one from your library, or scan an image that is already in your note.
-- **Stays out of the way.** Each formula has two small buttons: ✨ AI fill (with Magic edit) and ⤢ Expand. Everything is still plain LaTeX in your Markdown files.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/menu-dark.png">
-    <img src="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/menu-light.png" alt="The ✨ menu of a formula: scan clipboard image, scan from screen" width="820">
-  </picture>
-</p>
-
-## Installation
-
-1. In Obsidian, open **Settings → Community plugins** and turn on community plugins if you haven't yet.
-2. Click **Browse**, search for **MathLive**, then click **Install** and **Enable**.
-
-Or open [MathLive in Obsidian](https://obsidian.md/plugins?id=mathlive) directly. MathLive works in Obsidian 1.1.0 or newer, on desktop and on mobile (iPhone, iPad and Android).
-
-## Getting started
-
-**Edit a formula in your note.** Write `$x^2$` or a `$$` block in Live Preview and click it. Type to edit, use the arrow keys to move in and out of the formula, click ✨ to fill it in from a screenshot, or ⤢ to expand it into the editor window. ✨ also opens the guide, which shows everything MathLive can do.
-
-**Use the editor window.** Open the command palette (`Ctrl/Cmd + P`) and run **MathLive: Add inline math** or **MathLive: Add full-line math**. If you selected a formula first, the editor window opens with it. Click **Insert** or press `Ctrl/Cmd + Enter` to put it in your note.
-
-**Set a hotkey.** If you write math often, assign hotkeys to the commands in **Settings → Hotkeys**.
-
-**New to LaTeX?** Click **?** in the editor window, or **Help: how to…** in the ✨ menu, and ask things like "how do I write a fraction" or "make a matrix". You get the answer right there, with a link to the exact section of the [MathLive docs](https://mathlive.io/mathfield/). The search runs on your device, so it works offline and sends nothing anywhere.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/editor-window-dark.png">
-    <img src="https://raw.githubusercontent.com/danzilberdan/obsidian-mathlive/master/docs/images/editor-window-light.png" alt="The MathLive editor window with the math keyboard open" width="820">
-  </picture>
-</p>
-
-## Coming from Quick Latex or Latex Suite?
-
-MathLive keeps your typing habits and adds a visual editor and formula scanning on top.
-
-- **Quick Latex users.** If Quick Latex was ever set up in your vault, MathLive offers once to import your shorthands. You can also turn on **Quick Latex shorthands** in Settings → MathLive (al → α, sq → √, bb → \mathbb and the rest of Quick Latex's defaults), add your own in Quick Latex's `key:::LaTeX;` format, or click **Import from Quick Latex**. In a formula, type a shorthand and press Space.
-- **Latex Suite users.** Keep it. MathLive's shorthands work in its visual editor, and when Latex Suite (or Quick Latex) is on, MathLive leaves typed LaTeX between `$` signs to it, so nothing expands twice. **Shorthands in typed LaTeX** in the settings changes this.
-
-## Scanning formulas
-
-**From the screen.** Open the PDF, slide or image next to your note, put the cursor where the formula should go, and click ✨ in the left ribbon and pick **Scan formula from screen** (or run **MathLive: Scan formula from screen**, which you can give a hotkey). Obsidian steps aside and you drag a box around the formula anywhere on your screen, in Obsidian or in another app such as your browser or slides. Its LaTeX goes into the note at the cursor: as a math block on an empty line, or as inline math in a line of text. Press `Esc` to cancel. The editor window and a formula's ✨ menu have **Scan from screen** too, which adds the scan to that formula. On macOS, scanning other apps needs Screen Recording access for Obsidian; until then scans stay inside Obsidian's window and MathLive shows you where to turn it on. To always scan inside Obsidian only, turn off **Scan other apps** in the settings.
-
-**From the clipboard.** Copy a screenshot of a formula, for example from another app or handwritten notes, then choose **Scan clipboard image** from ✨ AI fill in the editor window or next to a formula.
-
-**From a photo.** On a phone or tablet, tap ✨ next to a formula, or in the editor window, and pick **Scan a photo**. Your device's image picker opens, where you can take a picture of a textbook or whiteboard or choose one from your photos. To put the formula in the note at the cursor, pick **Scan a photo** from ✨ in the ribbon, or run **MathLive: Scan formula from a photo**. On a computer, the same command scans an image file.
-
-**From an image in your note.** Run **MathLive: Scan formula from an image in this note**, or right-click (on a phone, long-press) the line with the image and pick **Scan this image with MathLive**. The formula goes under the image as a math block. An image file's menu in the file list has **Scan formula with MathLive** too.
-
-Check the result and fix anything the scanner got wrong.
-
-## Finding a formula
-
-Put the cursor where the formula should go and run **MathLive: Find a formula** (or right-click in the note, or choose **Find a formula** from ✨ in the left ribbon, a formula's ✨ menu or the editor window). Type its name ("ideal gas law"), what it does ("energy of a moving object"), its name in your language ("Satz des Pythagoras"), or part of it in LaTeX (`E=mc^2`). Press `Enter` to insert the highlighted formula: as a math block on an empty line, as inline math in a line of text, or into the formula you opened it from. If you selected some words first, the search starts with them.
-
-Searching is free and needs no account. The library comes from [Wikidata](https://www.wikidata.org)'s formulas, with clean LaTeX, names, variables and descriptions written and checked with AI, and it grows from the searches that find nothing. When nothing fits, the last choice is **✨ Write it with AI**: Claude writes the formula for one credit, charged only when it comes back as valid LaTeX (free on paid plans).
-
-## Drawing a formula
-
-Put the cursor where the formula should go, click ✨ in the left ribbon and pick **Draw formula** (or run **MathLive: Draw formula**). The editor window and a formula's ✨ menu have **Draw formula** too, which adds the drawing to that formula. Write the formula on the pad with your mouse, pen or finger; a moment after you lift the pen, the formula appears under the pad, where you can still fix it. It uses one credit when MathLive first reads the formula, which also covers redrawing it a few times; **Insert** puts it in the note for free. Reading the drawing while you draw is free.
-
-To draw on a phone or tablet instead, scan the QR code beside the pad with its camera, once. A drawing page opens in its browser, with nothing to install and no sign-in, and the phone stays paired with this Obsidian: across formulas, notes and restarts, until you unpair it. From then on, draw on the phone whenever Obsidian is open and tap **Insert**: the formula goes into the formula you're editing, or into your note at the cursor as a new one (with the Draw formula window open, into that window's formula, and you see it there as you draw). To get back to the drawing page later, open `mathlive.danz.blog/draw` on the phone, or add the page to its home screen. The page shows whether Obsidian is open; while it's closed, Insert waits and nothing is charged. Only the first browser to open a code can use it, and pairing a new phone replaces the one before. To pair a phone without opening Draw formula, or to unpair it, use **Draw on your phone** in MathLive's settings, or **Unpair** on the phone. With **Self-hosted scanner** on, the pad is read by your scanner and there is no QR code.
-
-## Converting a PDF to notes
-
-Open a PDF and click **Convert to notes** at its top right. You can also click ✨ in the left ribbon and pick **Convert a PDF to notes**, or right-click a PDF in the file list. Pick the pages you want and click **Convert**. MathLive reads the pages one by one into a new note next to the PDF: text as Markdown, formulas as `$...$` and `$$...$$` you can edit, and a link back to each page of the PDF. The note fills in as pages finish. You can close the window; MathLive tells you when it's done.
-
-On the free plan each page uses one credit. Paid plans include a number of pages each month (500 on Monthly, 300 on Lifetime), and you can buy more pages when you need them. Blank pages and pages that can't be read are free. Before converting, MathLive shows how many pages you have left; if the PDF is longer, it converts the first pages that fit and you can get more pages for the rest. A page that can't be read gets a warning in the note, and **Retry failed pages** fills it in later. Your self-hosted scanner can do this too if it answers `/pages/` the way the MathLive scanner does.
-
-You can scan with either of these:
-
-| | Cloud scanner | Self-hosted scanner |
-| --- | --- | --- |
-| Setup | None for your first 3 credits. Then click **Connect** in **Settings → MathLive** (or when a scan asks), sign in with Google in your browser, and Obsidian connects by itself | Run a compatible server such as [LaTeX-OCR](https://github.com/lukas-blecher/LaTeX-OCR), then turn on **Self-hosted scanner** |
-| Cost | 3 trial credits, then 10 free credits per account and a top-up to 5 each month (each scan, drawn formula or magic edit uses one), or a paid plan for unlimited use | Free |
-| Best for | Most people | People already comfortable running local services |
-
-The self-hosted scanner uses `http://localhost:8502` unless you set another address in **Self-hosted scanner address**.
-
-## Settings
-
-| Setting | What it does |
+| ノート(ダーク) | テンプレート |
 | --- | --- |
-| Account | Connect or disconnect your MathLive account, see who you're connected as and how many credits are left |
-| API key (Advanced) | Paste a key from your account page instead of connecting |
-| Self-hosted scanner, Self-hosted scanner address (Advanced) | Send scans to your own server instead |
-| Enable inline editor mode | Turn formulas in the note into editors |
-| Enable inline / block math widgets | Choose which formulas get an editor |
-| Hide rendered inline / block math | Show only the editor, without Obsidian's rendered math next to it |
-| Update inline widgets immediately | Write changes into the note as you type, or when the formula loses focus |
-| Arrow key navigation between editor and widgets | Move the cursor into and out of formulas with the arrow keys |
-| Edit only the formula at the cursor | Keep formulas drawn like the rest of the note, and show the editor only for the formula with the cursor in it |
-| Quick Latex shorthands, Your shorthands | Turn short letter codes into LaTeX when you press Space in a formula; import them from Quick Latex |
-| Shorthands in typed LaTeX | Also expand shorthands in LaTeX typed between `$` signs (Automatic: only when Quick Latex and Latex Suite are off) |
+| ![](docs/images/dark-note.png) | ![](docs/images/light-templates.png) |
 
-## Disclosures
+## インストール
 
-Obsidian asks plugins to state the following up front.
+詳しくは [インストールガイド](docs/install.md) を参照してください。
 
-- **Payment.** The visual editor and formula search are free. Cloud scanning, drawing and Magic edit use credits: 3 trial credits, then 10 free credits per account and a top-up to 5 each month, with each action using one credit when it runs; unlimited use requires a paid plan from [mathlive.danz.blog](https://mathlive.danz.blog). Self-hosted scanning is free.
-- **Account.** After 3 trial credits, cloud scanning requires a MathLive account (sign-in with Google). The editor and self-hosted scanning need no account.
-- **Network use.** The plugin only connects to the internet for cloud scanning and finding formulas, and only after you start a scan, search for a formula or click Connect:
-  - `https://mathlive.danz.blog/ocr/trial` gives a trial key on your first cloud scan when you have none.
-  - `https://mathlive.danz.blog/ocr/predict/` receives the image you chose to scan, with your key, and returns LaTeX.
-  - `https://mathlive.danz.blog/ocr/edit` receives a formula you chose to Magic edit with your typed instruction or your voice recording, with your key, and returns the new formula.
-  - `https://mathlive.danz.blog/ocr/pages/` receives a picture of each PDF page you chose to convert, with your key, and returns the page as Markdown.
-  - Draw formula opens a drawing session at `https://mathlive.danz.blog/ocr/draw/sessions` with your key and sends each drawing there to be read. The QR code is made on your computer and links the phone to `https://mathlive.danz.blog/draw/...`. While a phone is paired, the plugin keeps one request open there at a time (from `https://mathlive.danz.blog/ocr/draw/sessions/<id>/wait`), so the phone's formulas reach you while Obsidian is open; unpair it to stop. The server keeps only fingerprints of the keys of a pairing, and the kind of phone (such as "iPhone"), never what you draw.
-  - `https://mathlive.danz.blog/ocr/formulas/search` receives what you type in **Find a formula**, without your key, and returns matching formulas. It always goes to MathLive's server, also with **Self-hosted scanner** on. The server keeps the text of searches that found nothing (without your key or address) for 180 days, to add the missing formulas.
-  - `https://mathlive.danz.blog/ocr/formulas/write` receives your search text, with your key, when you choose **Write it with AI**, and returns the formula. Claude by Anthropic writes it.
-  - `https://mathlive.danz.blog/ocr/access-status` is checked with your key to show your account, credits left, and pages left before converting a PDF.
-  - Connecting opens `https://mathlive.danz.blog/connect` in your browser with this device's name (your vault's name and operating system). While you approve, the plugin asks `https://mathlive.danz.blog/ocr/connect/claim` every 2 seconds for up to 10 minutes. Disconnecting tells `https://mathlive.danz.blog/ocr/connect/forget` to delete this device's key.
-  - Requests to MathLive's scanner also say what kind of device sent them (such as iPhone, Android or macOS), the plugin's version, and where a scanned image came from (clipboard, screen, photo, an image in the note, or a drawing), so we can tell which devices and features need work. These are logged with the scan, never with what was scanned.
-  - With `Self-hosted scanner` on, scans go to the address you set (by default `http://localhost:8502`) instead of MathLive's servers.
-- **Clipboard.** The plugin reads your clipboard only when you click a scan button, to get the image you copied.
-- **Camera and photos.** **Scan a photo** opens your device's own image picker, which offers the camera on phones; the plugin never opens the camera itself. Only the photo you pick is sent to the scanner. **Scan formula from an image in this note** reads only the image you choose.
-- **Microphone.** The plugin uses the microphone only while you record a Magic edit, from clicking the mic until you click it again (at most a minute). A recording that stays silent is not sent. The server turns the recording into text, then forgets it.
-- **Screen.** Scanning from the screen takes a picture only when you start it: of the Obsidian window, or of the whole screen when you scan from another app. Only the box you draw is sent to the scanner; the rest of the picture never leaves your computer.
-- **Data.** The scan server turns the image (or drawing) into LaTeX (or a PDF page into Markdown) and does not keep the image; Magic edit's formula, instruction and recording aren't kept either. Your account stores your email, your keys (with each connected device's name), your scan count and when a key was last used. A trial stores only a key and a one-way fingerprint of your IP address, to limit trials per network. Server logs record requests and errors to keep the service running.
-- **No telemetry or ads.** The plugin does not track how you use it and shows no ads. A welcome window shows once after installing.
+### GitHub Releases から(手動)
 
-## Contributing
+1. [Releases](https://github.com/cozy51/obsidian-mathlive-enhanced/releases) から最新版の `main.js`、`manifest.json`、`styles.css`(または `mathlive-enhanced-<版>.zip`)をダウンロードします。
+2. 保管庫の `.obsidian/plugins/mathlive-enhanced/` フォルダを作り、3 つのファイルを入れます。
+3. Obsidian の **設定 → コミュニティプラグイン** で「MathLive Enhanced」を有効にします。
 
-Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report a bug or build the plugin locally, and [SECURITY.md](SECURITY.md) to report a security issue privately. Every change runs an automated test suite in a real Obsidian app.
+### BRAT から
 
-If MathLive saves you time, a ⭐ on this repository helps other people find it, and you can [buy me a coffee](https://www.buymeacoffee.com/danzilberdan).
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) で `cozy51/obsidian-mathlive-enhanced` を追加します。
 
-## Acknowledgements
+## 使い方
 
-- [MathLive](https://github.com/arnog/mathlive) by Arno Gourdol, the math editor this plugin is built on
-- [LaTeX-OCR](https://github.com/lukas-blecher/LaTeX-OCR) by Lukas Blecher, for self-hosted scanning
-- [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT), for Draw formula's QR code
+- コマンドパレット(`Ctrl/Cmd+P`)で「数式を挿入」、またはリボンの **∑** アイコン、右クリックメニューから。
+- ツールバーのボタンで構造や記号を入れ、`Tab` で次の入力枠へ。`Ctrl/Cmd+Enter` で確定、`Esc` でキャンセル。
+- ノート上の数式は、ライブプレビューではその場で編集、閲覧モードではダブルクリック、ソースモードでは `Ctrl/Cmd+クリック` でエディタウィンドウが開きます。
 
-## License
+詳しくは [ユーザーマニュアル](docs/user-manual.md) をご覧ください。
 
-[MIT](LICENSE) © Dan Zilberman
+### コマンド(ホットキーを割り当て可能)
+
+| コマンド | 内容 |
+| --- | --- |
+| 数式を挿入 | カーソル位置に新しい数式(空行ならブロック、文中ならインライン ※設定で変更可) |
+| インライン数式を挿入 / ブロック数式を挿入 | 種類を指定して挿入 |
+| カーソル位置の数式を編集 | `$...$` の中にカーソルを置いて実行 |
+| 数式テンプレートを開く / お気に入りの数式を開く | 一覧から挿入 |
+| カーソル位置の数式をお気に入りに追加 | |
+| カーソル位置の数式の LaTeX をコピー | |
+| カーソル位置の数式をインライン/ブロックに切り替え | |
+| カーソル位置の数式を複製 / 削除 | |
+| 数式を LaTeX のまま表示/エディタで表示を切り替え | |
+| ヘルプ: 数式の書き方 | |
+
+## データと互換性
+
+- 数式は標準の Markdown 数式(`$...$`、`$$...$$`)として保存されます。独自形式は使いません。
+- 元の MathLive プラグインで作成したノートはそのまま使えます(変換は不要で、一括変換も行いません)。
+- 設定・お気に入り・自作テンプレートは、保管庫の `.obsidian/plugins/mathlive-enhanced/data.json` に保存されます。
+- 元の MathLive プラグインと同時に有効にした場合、1 つの数式にエディタが 2 つ重ならないよう、本プラグインのノート内エディタを自動的に止めます(設定 → 詳細 で変更可)。コマンドやウィンドウはそのまま使えます。
+
+## 元のプラグインからの主な変更点
+
+- UI 全体の日本語化(言語は 自動 / 日本語 / English から選択)
+- エディタウィンドウを刷新(ツールバー・LaTeX 欄・プレビュー・元に戻す/やり直し・サイズ記憶)
+- 閲覧モード・ソースモードからの編集、複製・削除・変換コマンド、右クリックメニュー
+- テンプレートとお気に入りを新規追加
+- **削除したクラウド機能**: アカウント/Google ログイン、クレジット・有料プラン、クラウド OCR(画像・画面・PDF・スマホ撮影)、手書き入力、AI 編集(Magic edit)、外部サーバーとの通信、オンラインヘルプ検索
+- 数式認識は「自分の PC で動かす認識サーバー」(例: LaTeX-OCR の API)を使う任意機能としてのみ残しています(既定はオフ、モデル同梱なし)
+
+## 動作確認
+
+Linux 版 Obsidian 1.14.5 の実機上で自動 UI テスト(48 件)とユニットテスト(61 件)を実行し、すべて成功しています。Windows・macOS・モバイルでの実機確認は**未実施(未確認)**です。詳細は [テスト結果](docs/test-results.md) を参照してください。
+
+## 開発
+
+[DEVELOPMENT.md](DEVELOPMENT.md) を参照してください。
+
+## ライセンス
+
+MIT License。[LICENSE](LICENSE) を参照してください。
+元のプラグインの著作権表示(© 2023 Dan Zilberman)を保持しています。数式エンジンには [MathLive](https://github.com/arnog/mathlive)(MIT)を使用しています。
