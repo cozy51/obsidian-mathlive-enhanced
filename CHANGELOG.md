@@ -2,7 +2,7 @@
 
 このプロジェクトは [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) の形式に沿い、[セマンティック バージョニング](https://semver.org/lang/ja/) を採用しています。
 
-## [Unreleased]
+## [1.1.0] - 2026-12-17
 
 ### 追加
 
