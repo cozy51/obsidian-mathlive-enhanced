@@ -40,6 +40,12 @@ const BLOCKING_MATHLIVE_ERRORS = new Set([
 
 const HISTORY_LIMIT = 200;
 
+
+// The editor window's height when it opens with a remembered size, and the least it can be
+// dragged to (px).
+const MIN_WINDOW_HEIGHT = 480;
+const MIN_WINDOW_HEIGHT_DRAG = 300;
+
 export class MathEditorModal extends Modal {
 	private mfe?: MathfieldElement;
 	private latexInput?: HTMLTextAreaElement;
@@ -50,6 +56,8 @@ export class MathEditorModal extends Modal {
 	private keyboardEl?: HTMLElement;
 	private escapeScope?: Scope;
 	private resizeObserver?: ResizeObserver;
+	private maximized = false;
+	private maximizeButton?: HTMLElement;
 
 	// The LaTeX that will be saved: from the visual editor after GUI edits, or exactly as typed
 	// after edits in the LaTeX box, so hand-written LaTeX keeps its formatting.
@@ -116,8 +124,11 @@ export class MathEditorModal extends Modal {
 		const settings = this.host.settings;
 		if (settings.rememberWindowSize && settings.windowWidth > 0 && settings.windowHeight > 0) {
 			modalEl.style.width = `${Math.min(settings.windowWidth, window.innerWidth - 16)}px`;
-			modalEl.style.height = `${Math.min(settings.windowHeight, window.innerHeight - 16)}px`;
+			// Never reopen shorter than the usual minimum: a window made small once stays usable.
+			modalEl.style.height = `${Math.min(Math.max(settings.windowHeight, MIN_WINDOW_HEIGHT), window.innerHeight - 16)}px`;
 		}
+		this.maximized = settings.rememberWindowSize && settings.windowMaximized;
+		modalEl.toggleClass("is-maximized", this.maximized);
 		this.titleEl.setText(this.titleText());
 		this.loadCalc();
 
@@ -130,6 +141,7 @@ export class MathEditorModal extends Modal {
 		this.previewEl = this.bodyEl.createDiv({ cls: "mle-preview", attr: { "aria-label": t("editor.preview") } });
 		this.buildCalcArea(this.bodyEl);
 		this.buildFooter(contentEl);
+		this.buildResizeHandles(modalEl);
 
 		// The math keyboard opens at the bottom of this window's screen.
 		this.keyboardEl = this.containerEl.createDiv({ cls: "mle-virtual-keyboard" });
@@ -285,6 +297,74 @@ export class MathEditorModal extends Modal {
 			this.iconButton(tools, "scan-text", "editor.recognize", () => void this.recognize());
 		}
 		this.iconButton(tools, "circle-help", "editor.help", () => this.host.openHelp());
+		this.maximizeButton = this.iconButton(
+			tools,
+			this.maximized ? "minimize-2" : "maximize-2",
+			this.maximized ? "editor.restoreSize" : "editor.maximize",
+			() => this.setMaximized(!this.maximized),
+			"mle-maximize"
+		);
+	}
+
+	// ---------------------------------------------------------------- window size
+
+	private setMaximized(maximized: boolean) {
+		this.maximized = maximized;
+		this.modalEl.toggleClass("is-maximized", maximized);
+		const button = this.maximizeButton;
+		if (button) {
+			const label = t(maximized ? "editor.restoreSize" : "editor.maximize");
+			setIcon(button, maximized ? "minimize-2" : "maximize-2");
+			button.setAttr("aria-label", label);
+			setTooltip(button, label);
+		}
+		if (this.host.settings.rememberWindowSize) {
+			this.host.settings.windowMaximized = maximized;
+			void this.host.saveSettings();
+		}
+	}
+
+	// A grip in the corner and a bar along the bottom edge to drag the window's size, easier to
+	// find and to catch than the browser's own small resize corner.
+	private buildResizeHandles(modalEl: HTMLElement) {
+		const start = (event: PointerEvent, horizontal: boolean) => {
+			if (event.button !== 0) {
+				return;
+			}
+			event.preventDefault();
+			if (this.maximized) {
+				this.setMaximized(false);
+			}
+			const handle = event.currentTarget as HTMLElement;
+			handle.setPointerCapture(event.pointerId);
+			const rect = modalEl.getBoundingClientRect();
+			const startX = event.clientX;
+			const startY = event.clientY;
+			// The window stays centred, so it grows by twice the distance dragged.
+			const move = (moveEvent: PointerEvent) => {
+				const height = Math.min(Math.max(rect.height + 2 * (moveEvent.clientY - startY), MIN_WINDOW_HEIGHT_DRAG), window.innerHeight - 16);
+				modalEl.style.height = `${Math.round(height)}px`;
+				if (horizontal) {
+					const width = Math.min(Math.max(rect.width + 2 * (moveEvent.clientX - startX), 320), window.innerWidth - 16);
+					modalEl.style.width = `${Math.round(width)}px`;
+				}
+			};
+			const end = () => {
+				handle.removeEventListener("pointermove", move);
+				handle.removeEventListener("pointerup", end);
+				handle.removeEventListener("pointercancel", end);
+				this.rememberSize();
+			};
+			handle.addEventListener("pointermove", move);
+			handle.addEventListener("pointerup", end);
+			handle.addEventListener("pointercancel", end);
+		};
+		const edge = modalEl.createDiv({ cls: "mle-resize-edge", attr: { "aria-hidden": "true" } });
+		edge.addEventListener("pointerdown", (event) => start(event, false));
+		const grip = modalEl.createDiv({ cls: "mle-resize-grip", attr: { "aria-hidden": "true" } });
+		setIcon(grip, "grip");
+		setTooltip(grip, t("editor.resize"));
+		grip.addEventListener("pointerdown", (event) => start(event, true));
 	}
 
 	private iconButton(parent: HTMLElement, icon: string, label: MessageKey, onClick: () => void, cls = ""): HTMLElement {
@@ -777,7 +857,7 @@ export class MathEditorModal extends Modal {
 	}
 
 	private rememberSize() {
-		if (!this.host.settings.rememberWindowSize || !this.modalEl.isConnected) {
+		if (!this.host.settings.rememberWindowSize || !this.modalEl.isConnected || this.maximized) {
 			return;
 		}
 		const width = Math.round(this.modalEl.offsetWidth);

@@ -33,6 +33,8 @@ export interface PluginSettings {
 	rememberViewSettings: boolean;
 	windowWidth: number;
 	windowHeight: number;
+	// The editor window was widened to (nearly) the whole screen.
+	windowMaximized: boolean;
 	// The formula's size in the editor window, in px.
 	editorFontSize: number;
 	// The toolbar tab used last, and how often each toolbar button was used ("Frequently used").
@@ -108,6 +110,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	rememberViewSettings: true,
 	windowWidth: 0,
 	windowHeight: 0,
+	windowMaximized: false,
 	editorFontSize: 24,
 	lastToolbarTab: "frequent",
 	paletteUsage: {},

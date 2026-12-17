@@ -252,15 +252,68 @@ body.mle-widgets-block .markdown-source-view.mod-cm6 .mle-widget {
 /* ------------------------------------------------------------------ editor window */
 
 .modal.mle-editor-modal {
+  position: relative;
   width: min(760px, calc(100vw - 16px));
   height: auto;
   max-height: calc(100vh - 16px);
   min-width: min(420px, calc(100vw - 16px));
-  min-height: 300px;
-  resize: both;
+  min-height: min(480px, calc(100vh - 16px));
+  /* Resized with its own handles (.mle-resize-grip, .mle-resize-edge): the browser's resize corner
+     would sit under the grip and, with the window centred, move at half the pointer's speed. */
+  resize: none;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* "Enlarge the window": nearly the whole screen. */
+.modal.mle-editor-modal.is-maximized {
+  width: calc(100vw - 32px) !important;
+  height: calc(100vh - 32px) !important;
+  max-width: none;
+}
+
+/* Handles to drag the window's size: a grip in the corner, a bar along the bottom edge. */
+.mle-resize-edge {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.mle-resize-edge:hover {
+  background: hsla(var(--interactive-accent-hsl), 0.25);
+}
+
+.mle-resize-grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.mle-resize-grip:hover {
+  color: var(--interactive-accent);
+}
+
+.mle-resize-grip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.is-maximized .mle-resize-edge,
+.is-maximized .mle-resize-grip {
+  display: none;
 }
 
 .mle-editor-modal .modal-content {
@@ -440,8 +493,16 @@ button.mle-palette-button:not(.clickable-icon):hover {
   overflow-y: auto;
 }
 
+/* The formula takes the room the window has to spare, so a taller window gives a taller formula. */
 .mle-mathfield-wrap {
-  flex: none;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.mle-mathfield-wrap .mle-field {
+  flex: 1 0 auto;
+  min-height: 3.2em;
 }
 
 .mle-editor-modal .mle-field {
@@ -591,8 +652,10 @@ button.mle-link-button:not(.clickable-icon):hover {
 }
 
 @media (max-width: 600px) {
-  .modal.mle-editor-modal {
-    resize: none;
+  .mle-resize-edge,
+  .mle-resize-grip,
+  .mle-maximize {
+    display: none;
   }
 
   .mle-header-tools {
