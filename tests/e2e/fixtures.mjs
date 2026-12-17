@@ -96,6 +96,21 @@ export async function resetApp(page, defaults, text = NOTE_TEXT) {
 		},
 		{ text, defaults, id: PLUGIN_ID }
 	);
+	// A save left over from the previous test can land after the one above
+	// on a slow machine: wait until the file on disk holds the note, saving again if not.
+	await expect(async () => {
+		const onDisk = await page.evaluate(async (text) => {
+			const app = window.app;
+			const view = app.workspace.getMostRecentLeaf()?.view;
+			const current = await app.vault.adapter.read("Test.md");
+			if (current !== text) {
+				view?.editor?.setValue(text);
+				await view?.save();
+			}
+			return current;
+		}, text);
+		expect(onDisk).toBe(text);
+	}).toPass({ timeout: 10_000, intervals: [200, 300, 500] });
 }
 
 // Helpers shared by the specs.
