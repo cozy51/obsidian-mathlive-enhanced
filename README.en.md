@@ -31,6 +31,8 @@ See the [installation guide](docs/install.md) (Japanese).
 2. Put them in `.obsidian/plugins/mathlive-enhanced/` in your vault.
 3. Enable **MathLive Enhanced** in **Settings → Community plugins**.
 
+Without building, you can also use **Code → Download ZIP**: the root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css`. Copy those three files into `.obsidian/plugins/mathlive-enhanced/`.
+
 Or add `cozy51/obsidian-mathlive-enhanced` with [BRAT](https://github.com/TfTHacker/obsidian42-brat).
 
 ## Use

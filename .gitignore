@@ -8,9 +8,8 @@
 # npm
 node_modules
 
-# Don't include the compiled main.js file in the repo.
-# They should be uploaded to GitHub releases instead.
-main.js
+# main.js is built from src/ and committed at the repository root, so a "Download ZIP" of the
+# repository can be installed without building. CI checks that it matches the source.
 vendors-*.main.js
 
 # Exclude sourcemaps

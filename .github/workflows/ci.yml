@@ -36,6 +36,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      # main.js is committed so the repository can be installed without building. On main the
+      # "Update built main.js" workflow rebuilds it; everywhere else it has to be committed up to date.
+      # Dependabot can't rebuild it, so its pull requests are left to that workflow after merging.
+      - name: Check the committed main.js matches the source
+        if: github.actor != 'dependabot[bot]' && github.ref != 'refs/heads/main'
+        run: |
+          git diff --quiet -- main.js || {
+            echo "::error file=main.js::main.js is out of date. Run npm run build and commit main.js."
+            exit 1
+          }
+
       - name: Check the bundle never goes online
         run: npm run check:offline
 

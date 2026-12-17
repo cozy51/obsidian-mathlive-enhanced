@@ -95,6 +95,15 @@ tests/
 
 `src/templates/builtin.ts` に追加します。名前・説明・変数(記号、意味、単位)・適用条件を日英で書き、出典となる教科書等で式を確認してください。`tests/unit/templates.test.ts` が構造を、UI テストが MathJax での描画とエディタでの読み込みを全件検査します。
 
+## ビルド済み main.js のコミット
+
+`main.js` はリポジトリ直下にコミットしています。**Code → Download ZIP** でダウンロードした人が、ビルドせずに `main.js`・`manifest.json`・`styles.css` の 3 ファイルでインストールできるようにするためです。
+
+- ソース(`src/`)・依存関係・ビルド設定を変えたら、`npm run build` を実行して `main.js` も一緒にコミットしてください。
+- CI(`.github/workflows/ci.yml`)は、ビルド結果がコミット済みの `main.js` と一致するかを検査し、古ければ失敗します。
+- `main` に push されると、`.github/workflows/update-build.yml` が再ビルドします。`main.js` が古ければ自動でコミットします(Dependabot の更新をマージした後など)。
+- ビルドは同じ依存関係なら毎回同じ `main.js` を出力します(`npm ci` で `package-lock.json` どおりに入れてください)。
+
 ## リリース
 
 1. `manifest.json` の `version` と `versions.json` を更新します(`npm version <版>` で自動更新)。

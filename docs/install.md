@@ -29,7 +29,18 @@ MathLive Enhanced は Obsidian のコミュニティプラグインです。動�
 4. Obsidian を開き、**設定 → コミュニティプラグイン** で「制限モード」をオフにします(初回のみ)。
 5. 「インストール済みプラグイン」の一覧で **MathLive Enhanced** をオンにします。一覧に出ない場合は、一覧の上の再読み込みボタンを押すか Obsidian を再起動してください。
 
-## 方法 2: BRAT でインストール
+## 方法 2: リポジトリの ZIP からインストール(ビルド不要)
+
+`main` ブランチの直下には、ビルド済みの `main.js` と `manifest.json`・`styles.css` を常に最新の状態で置いています。ビルドは不要です。
+
+1. [リポジトリのページ](https://github.com/cozy51/obsidian-mathlive-enhanced) で **Code → Download ZIP** を押してダウンロードし、展開します。
+2. 展開したフォルダ(`obsidian-mathlive-enhanced-main`)の直下にある次の 3 ファイルを、保管庫の `.obsidian/plugins/mathlive-enhanced/` に入れます。ほかのファイルやフォルダは不要です。
+   - `main.js`
+   - `manifest.json`
+   - `styles.css`
+3. 方法 1 の手順 4・5 と同じく、プラグインを有効にします。
+
+## 方法 3: BRAT でインストール
 
 1. コミュニティプラグイン [BRAT](https://github.com/TfTHacker/obsidian42-brat) をインストールして有効にします。
 2. コマンドパレットで「BRAT: Add a beta plugin for testing」を実行し、`cozy51/obsidian-mathlive-enhanced` を入力します。
