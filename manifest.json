@@ -1,7 +1,7 @@
 {
 	"id": "mathlive-enhanced",
 	"name": "MathLive Enhanced",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.8.7",
 	"description": "Japanese-ready visual math editor: build formulas with a GUI like a word processor's equation editor, with templates, favorites and full offline use. Fork of MathLive.",
 	"author": "cozy51",
