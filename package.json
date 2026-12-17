@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-mathlive-enhanced",
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"description": "MathLive Enhanced: Japanese-ready, offline visual math editor for Obsidian (fork of obsidian-mathlive)",
 	"main": "main.js",
 	"private": true,
