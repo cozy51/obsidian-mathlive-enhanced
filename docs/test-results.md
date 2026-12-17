@@ -17,12 +17,12 @@
 |---|---|---|
 | 型チェック(tsc)と ESLint(eslint-plugin-obsidianmd を含む、警告 0) | — | 成功 |
 | ユニットテスト(Vitest) | 61 | すべて成功 |
-| 実物の Obsidian を使う UI テスト(Playwright) | 48 | すべて成功(所要 31 秒) |
+| 実物の Obsidian を使う UI テスト(Playwright) | 49 | すべて成功(所要 29 秒) |
 | ビルド(webpack、production) | — | 成功(main.js 約 1.4 MB) |
 | オフライン検査(`npm run check:offline`) | — | 成功: main.js に含まれるアドレスは XML 名前空間・エラーメッセージ・任意の自前認識サーバー(既定 `http://localhost:8502`、既定オフ)のみ |
 | モバイル読み込み検査(`npm run check:mobile`) | — | 成功: Electron なしで main.js を読み込める |
 
-## UI テストの内訳(48 件)
+## UI テストの内訳(49 件)
 
 ### 起動・基本(core / a-first-open / conflict)
 - 読み込み、コマンド登録、ノート内の数式がエディタになる
@@ -50,6 +50,7 @@
 - ソースモードで Ctrl+クリック
 - 「Obsidian の表示 + クリック」モードでの編集
 - ウィジェットの展開ボタン
+- 数式キーボード・☰ ボタンのツールチップが欠けずに数式の上に表示され、マウスを離すと消える
 
 ### 言語(i18n)
 - UI 全体が日本語/英語で表示される(英字の残りを検査)
