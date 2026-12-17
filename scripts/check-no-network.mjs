@@ -15,6 +15,9 @@ const ALLOWED_URLS = [
 	/^https:\/\/www\.npmjs\.com\/package\/aws-sdk/, // MathLive's error message for its optional speech engine
 	/^https:\/\/esm\.run\/@cortex-js\/compute-engine/, // MathLive's error message: the compute engine is not bundled or loaded
 	/^http:\/\/localhost:8502/, // the local recognizer's default address, used only when the user turns it on
+	/^https:\/\/github\.com\/MikeMcl\/decimal\.js$/, // decimal.js's license comment (a math.js dependency)
+	/^https:\/\/github\.com\/josdejong\/mathjs$/, // math.js's license notice
+	/^https:\/\/www\.apache\.org\/licenses\/LICENSE-2\.0$/, // math.js's license notice
 ];
 
 const problems = [];
@@ -52,4 +55,4 @@ if (problems.length > 0) {
 	console.error("main.js may reach the network:\n" + problems.map((problem) => `  - ${problem}`).join("\n"));
 	process.exit(1);
 }
-console.log(`main.js is offline: ${urls.length} addresses found, all of them namespaces, messages or the opt-in local recognizer.`);
+console.log(`main.js is offline: ${urls.length} addresses found, all of them namespaces, messages, license comments or the opt-in local recognizer.`);

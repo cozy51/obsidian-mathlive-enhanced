@@ -1011,3 +1011,381 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   display: block;
   margin-top: 6px;
 }
+
+/* ------------------------------------------------------------------ calculation
+   Results use a calm blue-green accent, errors red, warnings orange; every state also has an icon
+   and words, so it never depends on colour alone. */
+
+.mle-calc-panel,
+.mle-calc-block {
+  --mle-calc-accent: rgb(var(--color-cyan-rgb, 0, 150, 170));
+  --mle-calc-accent-soft: rgba(var(--color-cyan-rgb, 0, 150, 170), 0.1);
+  --mle-calc-error: var(--text-error, rgb(var(--color-red-rgb)));
+  --mle-calc-warning: rgb(var(--color-orange-rgb, 220, 130, 0));
+}
+
+.mle-calc-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+  padding-top: var(--size-4-2, 8px);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.mle-calc-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--size-4-3, 12px);
+}
+
+.mle-calc-hint {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-remove {
+  flex: none;
+}
+
+.mle-calc-remove-note {
+  color: var(--mle-calc-warning);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-panel.is-removed {
+  opacity: 0.45;
+}
+
+.mle-calc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3, 12px);
+  font-size: var(--font-ui-small);
+}
+
+.mle-calc-heading {
+  margin-bottom: var(--size-4-1, 4px);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold, 600);
+  letter-spacing: 0.04em;
+}
+
+.mle-calc-template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--size-4-1, 4px) var(--size-4-3, 12px);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-conditions summary {
+  cursor: pointer;
+  color: var(--text-accent);
+}
+
+.mle-calc-conditions > div {
+  margin-top: var(--size-4-1, 4px);
+  color: var(--text-normal);
+}
+
+.mle-calc-message-box {
+  color: var(--text-muted);
+}
+
+.mle-calc-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mle-calc-table th {
+  padding: 2px 6px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  font-weight: normal;
+  text-align: left;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mle-calc-table td {
+  padding: 3px 6px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--background-modifier-border-hover, var(--background-modifier-border));
+}
+
+.mle-calc-symbol {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.mle-calc-col-value,
+.mle-calc-value {
+  width: 18%;
+}
+
+.mle-calc-col-unit,
+.mle-calc-unit {
+  width: 14%;
+}
+
+.mle-calc-input {
+  width: 100%;
+  min-width: 4em;
+  height: auto;
+  padding: 2px 6px;
+  font-size: var(--font-ui-small);
+}
+
+.mle-calc-input-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mle-calc-row.is-inherited .mle-calc-input-value::placeholder,
+.mle-calc-row.is-forward .mle-calc-input-value::placeholder,
+.mle-calc-row.is-constant .mle-calc-input-value::placeholder {
+  color: var(--mle-calc-accent);
+  opacity: 0.85;
+}
+
+.mle-calc-row.is-unused {
+  opacity: 0.55;
+}
+
+.mle-calc-status {
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-status.is-error {
+  white-space: normal;
+}
+
+.mle-calc-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+.mle-calc-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mle-calc-icon.is-ok {
+  color: var(--mle-calc-accent);
+}
+
+.mle-calc-icon.is-pending {
+  color: var(--text-faint);
+}
+
+.mle-calc-icon.is-warning,
+.mle-calc-status-text.is-warning {
+  color: var(--mle-calc-warning);
+}
+
+.mle-calc-icon.is-error,
+.mle-calc-status-text.is-error {
+  color: var(--mle-calc-error);
+}
+
+.mle-calc-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1, 4px);
+}
+
+.mle-calc-result {
+  padding: 4px 8px;
+  border-left: 3px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+}
+
+.mle-calc-result.is-ok {
+  border-left-color: var(--mle-calc-accent);
+  background: var(--mle-calc-accent-soft);
+}
+
+.mle-calc-result.is-warning {
+  border-left-color: var(--mle-calc-warning);
+}
+
+.mle-calc-result.is-error {
+  border-left-color: var(--mle-calc-error);
+  background: rgba(var(--color-red-rgb, 220, 50, 50), 0.06);
+}
+
+.mle-calc-result-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1, 4px) var(--size-4-3, 12px);
+}
+
+.mle-calc-result-math {
+  font-size: 1.1em;
+}
+
+.mle-calc-result.is-ok .mle-calc-result-math {
+  font-weight: var(--font-semibold, 600);
+}
+
+.mle-calc-result-extra {
+  display: flex;
+  flex: 1 1 12em;
+  justify-content: flex-end;
+  gap: var(--size-4-2, 8px);
+  color: var(--text-muted);
+}
+
+.mle-calc-result-extra .mle-calc-input {
+  max-width: 14em;
+}
+
+.mle-calc-input-result-unit {
+  max-width: 9em;
+}
+
+.mle-calc-messages:empty {
+  display: none;
+}
+
+.mle-calc-message {
+  margin-top: 2px;
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-message.is-error {
+  color: var(--mle-calc-error);
+}
+
+.mle-calc-message.is-warning {
+  color: var(--mle-calc-warning);
+}
+
+.mle-calc-message.is-pending {
+  color: var(--text-muted);
+}
+
+.mle-calc-empty {
+  color: var(--text-muted);
+}
+
+/* Calculation blocks in notes */
+
+.mle-calc-block {
+  container-type: inline-size;
+  margin: var(--size-4-1, 4px) 0 var(--size-4-3, 12px);
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-primary);
+}
+
+.mle-calc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2, 8px);
+  margin-bottom: var(--size-4-2, 8px);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-toolbar-title {
+  margin-right: auto;
+  font-weight: var(--font-semibold, 600);
+}
+
+.mle-calc-display-switch button {
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-calc-block[data-display="formula"] {
+  padding: 2px var(--size-4-2, 8px);
+  border-style: dashed;
+  background: transparent;
+}
+
+.mle-calc-block[data-display="formula"] .mle-calc-toolbar {
+  margin-bottom: 0;
+}
+
+.mle-calc-block[data-display="formula"] .mle-calc-panel {
+  display: none;
+}
+
+.mle-calc-block[data-display="result"] .mle-calc-heading,
+.mle-calc-block[data-display="result"] .mle-calc-result-extra {
+  display: none;
+}
+
+.mle-calc-block .mle-calc-table td.mle-calc-value,
+.mle-calc-block .mle-calc-table td.mle-calc-unit {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Wide notes: variables beside the results. */
+@container (min-width: 760px) {
+  .mle-calc-block[data-display="full"] .mle-calc-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+
+  .mle-calc-block[data-display="full"] .mle-calc-template,
+  .mle-calc-block[data-display="full"] .mle-calc-message-box {
+    grid-column: 1 / -1;
+  }
+
+  .mle-calc-block[data-display="full"] .mle-calc-result-extra {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .mle-calc-col-status,
+  .mle-calc-status {
+    display: none;
+  }
+
+  .mle-calc-col-description,
+  .mle-calc-description {
+    display: none;
+  }
+}
+
+/* Printed (and exported to PDF) calculation sheets: values as text, no controls. */
+@media print {
+  .mle-calc-toolbar,
+  .mle-calc-result-extra .mle-calc-input-result-unit {
+    display: none;
+  }
+
+  .mle-calc-block {
+    break-inside: avoid;
+    border-color: #999;
+  }
+
+  .mle-calc-block[data-display="formula"] {
+    display: none;
+  }
+
+  .mle-calc-input {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .mle-calc-result.is-ok {
+    background: transparent;
+  }
+}

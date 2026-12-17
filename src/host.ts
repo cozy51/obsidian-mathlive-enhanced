@@ -3,7 +3,9 @@
 import type { App } from "obsidian";
 import type { FavoriteStore } from "./favorites/store";
 import type { PluginSettings } from "./settings";
-import type { TemplateStore } from "./templates/store";
+import type { FormulaTemplate, TemplateStore } from "./templates/store";
+import type { NumberFormat } from "./calc/format";
+import type { VariableHint } from "./calc/note-model";
 
 export interface PluginHost {
 	app: App;
@@ -21,4 +23,9 @@ export interface PluginHost {
 	// Formula recognition on this computer, when it is set up in the settings.
 	recognitionEnabled(): boolean;
 	recognizeClipboardImage(): Promise<string | null>;
+	// Calculation: the template a formula came from, what it says about the variables, and how
+	// results are rounded.
+	calcTemplate(latex: string, id?: string): FormulaTemplate | undefined;
+	calcHints(latex: string, id?: string): Map<string, VariableHint> | null;
+	numberFormat(): NumberFormat;
 }

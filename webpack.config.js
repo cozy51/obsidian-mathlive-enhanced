@@ -16,6 +16,15 @@ const codemirrorExternals = [
 }, {});
 
 const webpack = require("webpack");
+const MinimizerPlugin = require("minimizer-webpack-plugin");
+const fs = require("fs");
+
+// math.js's NOTICE (Apache License 2.0), kept in main.js with the other license comments.
+const mathjsNotice = fs
+  .readFileSync(require("path").join(__dirname, "node_modules/mathjs/NOTICE"), "utf8")
+  .trim()
+  .split(/\r?\n/)
+  .join("\n * ");
 
 module.exports = {
         devtool: false,
@@ -47,10 +56,26 @@ module.exports = {
       ...codemirrorExternals,
     },
     plugins: [
+      new webpack.BannerPlugin({
+        banner: `/*!\n * ${mathjsNotice}\n */`,
+        raw: true,
+      }),
       new webpack.DefinePlugin({
         PLUGIN_VERSION: JSON.stringify(require("./manifest.json").version),
       }),
     ],
+    // Webpack's own minimizer, except that license comments (math.js and its dependencies) stay in
+    // main.js instead of a main.js.LICENSE.txt: main.js is the only file users install.
+    optimization: {
+      minimizer: [
+        new MinimizerPlugin({
+          test: /\.js$/,
+          minify: MinimizerPlugin.terserMinify,
+          minimizerOptions: { compress: { passes: 2 } },
+          extractComments: false,
+        }),
+      ],
+    },
     performance: { hints: false },
     output: {
       path: __dirname + '/dist',

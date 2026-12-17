@@ -63,6 +63,17 @@ src/
     click-handlers.ts        閲覧モード/ソースモード/Obsidian 表示モードのクリックで編集
     edit-target.ts           編集対象(エディタ上の数式/閲覧モードのファイル上の数式)の書き戻し
     shorthands.ts            短縮入力(元プラグインから)
+  calc/                      計算(Mathcad 型)。Obsidian に依存しない純粋な関数(ui/ と note-renderer.ts 以外)
+    latex-parser.ts          LaTeX → 構文木(トークナイザ + 再帰下降パーサ、変数名の規則、未対応機能の判定)
+    evaluate.ts              構文木の評価(単位・次元・ゼロ除算・定義域のチェック)
+    mathjs.ts                math.js の必要部分だけのインスタンス
+    units.ts                 単位の読み取り(許可リスト方式)、換算、次元、表示単位の決定
+    format.ts                有効数字 / 小数点以下の桁数での表示
+    calc-block.ts            ```mle-calc``` ブロックの読み書き
+    note-model.ts            ノート全体の計算(数式と計算ブロックの対応、定義の解決、循環参照の検出)
+    note-ops.ts              計算ブロックの追加・更新・削除(テキスト変更として計算)
+    template-hints.ts        テンプレートの変数の説明・単位を計算に使う
+    note-renderer.ts         ノート上の計算ブロックの表示と書き戻し(Obsidian 依存)
   favorites/store.ts         お気に入りの保存・検索・並べ替え・JSON 入出力
   templates/
     builtin.ts               組み込みテンプレート(52 種)
@@ -83,6 +94,8 @@ tests/
 - **後始末**。イベントは `registerDomEvent` などで登録し、無効化時に CSS クラス・リボン・エディタをすべて外します(UI テストで有効/無効の繰り返しを検証)。
 - **クラス名は `mle-` 接頭辞**。元のプラグイン(`mathlive-*`)と同時に入れても衝突しません。
 - **通信しない**。`check:offline` が CI で `main.js` を検査します。
+- **計算は eval を使わない**。LaTeX を独自のパーサで構文木にしてから評価します。数値と単位の演算には math.js(必要な関数だけを `create` で取り込み、`predictable: true`)を使います。単位は `units.ts` の許可リストにあるものだけを受け付け、知らない単位を別の単位と取り違えないようにしています。
+- **計算結果はノートに書かない**。保存するのは入力値・表示単位・説明だけで、結果は表示のたびに計算し直します。
 - **文言はリソースに集約**。UI 文字列は `src/i18n/locales/*.ts` 以外に書かず、`ja` は `en` と同じキーを持つことを型とテストで保証します。
 
 ## 文言の追加

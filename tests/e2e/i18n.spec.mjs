@@ -1,8 +1,8 @@
 import { editorModal, expect, PLUGIN_ID, placeCursor, runCommand, setSettings, test } from "./fixtures.mjs";
 
 const SECTIONS = {
-	ja: ["一般", "言語", "エディタ", "ライブプレビュー", "外観", "数式キーボード", "クリック操作", "お気に入り", "テンプレート", "数式認識（任意）", "詳細"],
-	en: ["General", "Language", "Editor window", "Live Preview", "Appearance", "Math keyboard", "Clicks on formulas", "Favorites", "Templates", "Formula recognition (optional)", "Advanced"],
+	ja: ["一般", "言語", "エディタ", "ライブプレビュー", "外観", "数式キーボード", "クリック操作", "お気に入り", "テンプレート", "計算", "数式認識（任意）", "詳細"],
+	en: ["General", "Language", "Editor window", "Live Preview", "Appearance", "Math keyboard", "Clicks on formulas", "Favorites", "Templates", "Calculation", "Formula recognition (optional)", "Advanced"],
 };
 
 async function openSettings(page) {
