@@ -1,37 +1,36 @@
 {
-	"name": "obsidian-mathlive",
-	"version": "2.10.0",
-	"description": "Visual math editor and formula image scanner for Obsidian",
+	"name": "obsidian-mathlive-enhanced",
+	"version": "1.0.0",
+	"description": "MathLive Enhanced: Japanese-ready, offline visual math editor for Obsidian (fork of obsidian-mathlive)",
 	"main": "main.js",
+	"private": true,
 	"scripts": {
-		"build": "webpack",
-		"dev": "webpack --watch",
+		"build": "webpack --mode production",
+		"dev": "webpack --mode development --watch",
 		"link-vault": "node scripts/link-vault.mjs",
 		"version": "node version-bump.mjs && git add manifest.json versions.json",
-		"lint": "tsc --noEmit -p . && eslint . --max-warnings 0 && stylelint styles.css --max-warnings 0",
+		"typecheck": "tsc --noEmit -p .",
+		"lint": "tsc --noEmit -p . && eslint . --max-warnings 0",
+		"test": "vitest run",
 		"test:e2e": "npm run build && playwright test",
-		"eval:help": "node --experimental-strip-types --no-warnings scripts/eval-help-search.mjs"
+		"check:offline": "node scripts/check-no-network.mjs",
+		"check:mobile": "node scripts/check-mobile-load.mjs"
 	},
-	"keywords": ["obsidian-plugin", "latex", "math", "mathjax", "equation-editor", "ocr", "image-to-latex", "pdf-to-markdown", "handwriting-recognition"],
-	"author": "Dan Zilberman",
+	"keywords": ["obsidian-plugin", "latex", "math", "mathjax", "equation-editor", "japanese", "mathlive"],
+	"author": "cozy51",
 	"license": "MIT",
 	"devDependencies": {
-		"@eslint/js": "^9.39.5",
-		"@eslint/json": "^2.1.1",
 		"@playwright/test": "1.64.1",
 		"@types/node": "^20.19.43",
 		"css-loader": "^7.1.5",
 		"eslint": "^9.39.5",
 		"eslint-plugin-obsidianmd": "^0.4.2",
-		"file-loader": "^6.2.0",
 		"obsidian": "^1.14.4",
-		"stylelint": "^17.16.0",
-		"stylelint-no-unsupported-browser-features": "^8.1.2",
 		"ts-loader": "^9.4.4",
 		"tslib": "2.4.0",
 		"typescript": "^5.9.3",
 		"typescript-eslint": "^8.72.0",
-		"url-loader": "^4.1.1",
+		"vitest": "^3.2.4",
 		"webpack": "^5.112.2",
 		"webpack-cli": "^5.1.4"
 	},
@@ -39,7 +38,6 @@
 		"@codemirror/language": "^6.13.1",
 		"@codemirror/state": "^6.6.0",
 		"@codemirror/view": "^6.41.0",
-		"mathlive": "^0.111.1",
-		"qrcode-generator": "2.0.4"
+		"mathlive": "^0.111.4"
 	}
 }

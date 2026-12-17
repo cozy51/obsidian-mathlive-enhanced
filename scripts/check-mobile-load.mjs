@@ -1,5 +1,5 @@
 // Loads the built main.js the way Obsidian's mobile app would: without Electron. The plugin must
-// only reach for Electron when the user starts a desktop-only feature, like Scan from screen.
+// never need Electron to load, or it would crash Obsidian on phones and tablets.
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

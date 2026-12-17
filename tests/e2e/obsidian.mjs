@@ -1,5 +1,6 @@
-// Downloads Obsidian, builds a throwaway vault with this plugin installed, launches the app
-// under Xvfb when there is no display, and connects Playwright to it over the DevTools protocol.
+// Downloads Obsidian (Linux AppImage), builds a throwaway vault with this plugin installed,
+// launches the app under Xvfb when there is no display, and connects Playwright to it over the
+// DevTools protocol. Adapted from the original MathLive plugin's test harness.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -9,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const PLUGIN_ID = "mathlive-enhanced";
 export const OBSIDIAN_VERSION = process.env.OBSIDIAN_VERSION ?? "1.14.5";
 const CACHE_DIR = process.env.OBSIDIAN_CACHE_DIR ?? path.join(ROOT, ".obsidian-cache");
 const FIXTURE_NOTE = path.join(ROOT, "tests/e2e/fixtures/Test.md");
@@ -19,7 +21,6 @@ export function ensureObsidian() {
 	if (fs.existsSync(exe)) {
 		return exe;
 	}
-
 	fs.mkdirSync(dir, { recursive: true });
 	const appImage = path.join(dir, "Obsidian.AppImage");
 	const url = `https://github.com/obsidianmd/obsidian-releases/releases/download/v${OBSIDIAN_VERSION}/Obsidian-${OBSIDIAN_VERSION}.AppImage`;
@@ -30,10 +31,12 @@ export function ensureObsidian() {
 	return exe;
 }
 
-function createVault() {
-	const base = fs.mkdtempSync(path.join(os.tmpdir(), "mathlive-e2e-"));
+// options.language: Obsidian's display language ("en" or "ja").
+// options.originalPlugin: also install a stand-in for the original "mathlive" plugin.
+function createVault(options) {
+	const base = fs.mkdtempSync(path.join(os.tmpdir(), "mle-e2e-"));
 	const vault = path.join(base, "vault");
-	const pluginDir = path.join(vault, ".obsidian", "plugins", "mathlive");
+	const pluginDir = path.join(vault, ".obsidian", "plugins", PLUGIN_ID);
 	fs.mkdirSync(pluginDir, { recursive: true });
 	for (const file of ["main.js", "manifest.json", "styles.css"]) {
 		const source = path.join(ROOT, file);
@@ -42,7 +45,7 @@ function createVault() {
 		}
 		fs.copyFileSync(source, path.join(pluginDir, file));
 	}
-	fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), '["mathlive"]');
+	fs.writeFileSync(path.join(vault, ".obsidian", "community-plugins.json"), JSON.stringify([PLUGIN_ID]));
 	fs.copyFileSync(FIXTURE_NOTE, path.join(vault, "Test.md"));
 
 	const config = path.join(base, "config");
@@ -50,7 +53,7 @@ function createVault() {
 	fs.writeFileSync(
 		path.join(config, "obsidian", "obsidian.json"),
 		JSON.stringify({
-			vaults: { mathlivee2e0001: { path: vault, ts: Date.now(), open: true } },
+			vaults: { mle0e2e000000001: { path: vault, ts: Date.now(), open: true } },
 			updateDisabled: true,
 		})
 	);
@@ -68,7 +71,7 @@ function freePort() {
 	});
 }
 
-async function waitFor(check, timeoutMs, message) {
+export async function waitFor(check, timeoutMs, message) {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
 		try {
@@ -86,14 +89,11 @@ async function waitFor(check, timeoutMs, message) {
 	}
 }
 
-export async function launchObsidian() {
+export async function launchObsidian(options = {}) {
 	const exe = ensureObsidian();
-	const { base, vault, config } = createVault();
+	const { base, vault, config } = createVault(options);
 	const port = await freePort();
-	// OBSIDIAN_ARGS adds Chromium switches, such as a fake microphone that plays a file:
-	// --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=speech.wav
-	const extra = (process.env.OBSIDIAN_ARGS ?? "").split(" ").filter(Boolean);
-	const args = ["--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, ...extra];
+	const args = ["--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`];
 	const [command, commandArgs] = process.env.DISPLAY
 		? [exe, args]
 		: ["xvfb-run", ["-a", "-s", "-screen 0 1400x900x24", exe, ...args]];
@@ -119,26 +119,18 @@ export async function launchObsidian() {
 	};
 
 	try {
-		await waitFor(
-			async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok,
-			60_000,
-			`Obsidian did not start. Output:\n${stderr}`
-		);
+		await waitFor(async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok, 60_000, `Obsidian did not start. Output:\n${stderr}`);
 		browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
 		const context = browser.contexts()[0];
-		const page = await waitFor(
-			() => context.pages().find((p) => p.url().includes("index.html")),
-			30_000,
-			"Obsidian's main window did not open."
-		);
-
+		const page = await waitFor(() => context.pages().find((p) => p.url().includes("index.html")), 30_000, "Obsidian's main window did not open.");
+		if (options.language) {
+			// Obsidian reads its language from localStorage at start, so set it and reload.
+			await page.evaluate((language) => window.localStorage.setItem("language", language), options.language);
+			await page.reload();
+		}
 		// A fresh vault with community plugins asks whether to trust it.
-		await page.getByRole("button", { name: "Trust author and enable plugins" }).click({ timeout: 30_000 });
-		await waitFor(
-			() => page.evaluate(() => Boolean(window.app?.plugins?.plugins?.mathlive)),
-			30_000,
-			"The MathLive plugin did not load."
-		);
+		await page.getByRole("button", { name: /Trust author and enable plugins|信頼/ }).click({ timeout: 30_000 });
+		await waitFor(() => page.evaluate((id) => Boolean(window.app?.plugins?.plugins?.[id]), PLUGIN_ID), 30_000, "The plugin did not load.");
 		await page.evaluate(() => {
 			window.app.setting?.close();
 			document.querySelectorAll(".modal-close-button").forEach((button) => button.click());

@@ -1,23 +1,102 @@
-# Development
+# 開発者向けドキュメント / Development
 
-Use a symlink so your vault loads this repo directly.
+## 必要なもの
 
-1. Install dependencies with `npm install`.
-2. Link the repo into an existing vault with `npm run link-vault -- "/path/to/YourVault"`.
-3. Start the watch build with `npm run dev`.
-4. In that vault, enable the `MathLive` community plugin.
+- Node.js 22 以上(CI は 22.x)
+- npm
+- UI テストを Linux の画面なし環境で動かす場合は `xvfb-run`
 
-The symlink is created at `"/path/to/YourVault/.obsidian/plugins/mathlive"` and points to this repository, so rebuilt `main.js` is immediately visible to Obsidian.
+## セットアップ
 
-Obsidian does not always reload changed plugin code automatically. Reload the plugin or restart Obsidian after a rebuild, or use a community plugin such as Hot Reload if you want automatic plugin reloads while developing.
+```bash
+npm install
+```
 
-If `mathlive` already exists in your vault as a normal folder, move or delete that folder before running the link command.
-## Help index
+保管庫にシンボリックリンクを作って、ビルド結果を直接読み込ませます。
 
-The help window's "How to…" search (help.ts, help-search.ts) runs on the device over two files in help/:
+```bash
+npm run link-vault -- "/path/to/YourVault"
+```
 
-- `help/topics.json`: hand-written topics, the "Getting started" list and plugin features.
-- `help/mathlive-docs.json`: made from the MathLive docs site. When the docs change, rebuild it with
-  `git clone --depth 1 https://github.com/cortex-js/cortexjs.io /tmp/cortexjs.io && node scripts/build-help-index.mjs /tmp/cortexjs.io`.
+```bash
+npm run dev
+```
 
-`npm run eval:help` checks that 70 or so questions find the right answer in the top 3. Add a question there when you add a topic.
+`/path/to/YourVault/.obsidian/plugins/mathlive-enhanced` がこのリポジトリを指すリンクになります。保管庫で「MathLive Enhanced」を有効にし、再ビルド後はプラグインを再読み込みしてください(Hot Reload プラグインも使えます)。
+
+## スクリプト
+
+| コマンド | 内容 |
+| --- | --- |
+| `npm run build` | 本番ビルド(`main.js` を生成) |
+| `npm run dev` | 開発ビルド(監視モード) |
+| `npm run lint` | 型チェック(tsc)と ESLint(Obsidian 公式ルール `eslint-plugin-obsidianmd`、警告 0 件) |
+| `npm test` | ユニットテスト(Vitest) |
+| `npm run test:e2e` | ビルド後、実物の Obsidian(Linux AppImage)を起動して UI テスト(Playwright) |
+| `npm run check:offline` | `main.js` にネットワーク通信につながるコードがないか検査 |
+| `npm run check:mobile` | Electron なし(モバイル相当)で `main.js` が読み込めるか検査 |
+
+UI テストは初回に Obsidian の AppImage を `.obsidian-cache/` にダウンロードします(`OBSIDIAN_VERSION` で版を指定、既定 1.14.5)。スクリーンショットは `test-results/screenshots/` に保存されます。
+
+## 構成
+
+```
+src/
+  main.ts                    プラグイン本体: コマンド、メニュー、リボン、設定の読み書き、各機能の接続
+  settings.ts                設定の型・既定値・検証(normalizeSettings)・元プラグインからの取り込み
+  host.ts                    UI から見たプラグインのインターフェース
+  i18n/                      多言語対応
+    index.ts                 t()、言語の判定(自動/日本語/English)
+    locales/en.ts, ja.ts     文言リソース(キーは型で一致を保証)
+  latex/
+    math-ranges.ts           ノート中の $…$ / $$…$$ の検出(コード・エスケープ・Obsidian の規則に準拠)
+    note-ops.ts              数式の置換・変換・複製・削除・挿入(テキスト変更として計算)
+    validate.ts              LaTeX の構造チェック(括弧・\left\right・環境など)
+    line-breaks.ts           複数行数式の変換(元プラグインから)
+    mathjax-latex.ts         MathJax 向け LaTeX 変換(元プラグインから)
+  mathlive/
+    shared.ts                MathLive の遅延読み込み・フォント登録・仮想キーボード(元プラグインから)
+    fonts.ts                 同梱フォント(woff2 をバンドルに内包、通信なし)
+    l10n.ts                  MathLive 自体の UI の日本語化と工学用キーボード
+  editor/
+    live-preview-widgets.ts  ライブプレビューのノート内エディタ(元プラグインの CodeMirror 拡張を改修)
+    click-handlers.ts        閲覧モード/ソースモード/Obsidian 表示モードのクリックで編集
+    edit-target.ts           編集対象(エディタ上の数式/閲覧モードのファイル上の数式)の書き戻し
+    shorthands.ts            短縮入力(元プラグインから)
+  favorites/store.ts         お気に入りの保存・検索・並べ替え・JSON 入出力
+  templates/
+    builtin.ts               組み込みテンプレート(52 種)
+    store.ts                 テンプレートの管理(組み込みの非表示・コピー編集・自作)
+  recognition/local.ts       任意のローカル数式認識(既定オフ)
+  ui/                        エディタウィンドウ、ツールバー定義、テンプレート/お気に入り/ヘルプ画面、設定タブ
+tests/
+  unit/                      Vitest
+  e2e/                       Playwright + 実物の Obsidian
+```
+
+## 設計上の方針
+
+- **ノートには標準 LaTeX のみ**。独自のマークアップやメタデータは書き込みません。
+- **書き換えは最小限**。数式の内側だけを置き換え、改行やインデント・前後のテキストは変えません。編集エディタからの変更はノートの Undo 1 回分です。
+- **同じ数式が複数あっても取り違えない**。開いた時点の位置で数式を特定し、確定時に同じ位置・同じ内容であることを確認します。見つからなければ書き込みません(閲覧モードからのファイル編集も同様に検証)。
+- **遅延読み込み**。MathLive はレイアウト完了後に読み込み、MathJax はプレビューが必要になって初めて読み込みます。
+- **後始末**。イベントは `registerDomEvent` などで登録し、無効化時に CSS クラス・リボン・エディタをすべて外します(UI テストで有効/無効の繰り返しを検証)。
+- **クラス名は `mle-` 接頭辞**。元のプラグイン(`mathlive-*`)と同時に入れても衝突しません。
+- **通信しない**。`check:offline` が CI で `main.js` を検査します。
+- **文言はリソースに集約**。UI 文字列は `src/i18n/locales/*.ts` 以外に書かず、`ja` は `en` と同じキーを持つことを型とテストで保証します。
+
+## 文言の追加
+
+1. `src/i18n/locales/en.ts` にキーと英語を追加します。
+2. `src/i18n/locales/ja.ts` に同じキーで日本語を追加します(無いと型エラー)。
+3. コードでは `t("キー")`、差し込みは `t("キー", { name })` と `{name}` を使います。
+
+## テンプレートの追加
+
+`src/templates/builtin.ts` に追加します。名前・説明・変数(記号、意味、単位)・適用条件を日英で書き、出典となる教科書等で式を確認してください。`tests/unit/templates.test.ts` が構造を、UI テストが MathJax での描画とエディタでの読み込みを全件検査します。
+
+## リリース
+
+1. `manifest.json` の `version` と `versions.json` を更新します(`npm version <版>` で自動更新)。
+2. `CHANGELOG.md` を更新します。
+3. 版と同じ名前のタグ(例: `1.0.0`)を push すると、GitHub Actions(`.github/workflows/release.yml`)がビルド・検査し、`main.js`・`manifest.json`・`styles.css` と zip を添付したリリースを作成します。

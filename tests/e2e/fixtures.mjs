@@ -1,97 +1,89 @@
-// Playwright fixtures: one Obsidian instance per worker, and a clean note, settings and
-// clipboard before every test.
+// Playwright fixtures: one Obsidian instance per worker, and a clean note and settings before
+// every test. Every http(s) request the app makes is recorded, so tests can check that the plugin
+// never goes online.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect } from "@playwright/test";
-import { launchObsidian } from "./obsidian.mjs";
-import { startStubScanner } from "./stub-scanner.mjs";
+import { launchObsidian, PLUGIN_ID } from "./obsidian.mjs";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 export const NOTE_TEXT = fs.readFileSync(path.join(FIXTURES, "Test.md"), "utf8");
-export const FORMULA_IMAGE = path.join(FIXTURES, "formula.png");
+export { PLUGIN_ID };
 
 export const test = base.extend({
 	obsidian: [
 		async ({}, use) => {
 			const obsidian = await launchObsidian();
-			// The one-time help tip would cover other tests' notices; help.spec.mjs turns it back on.
-			const defaults = await obsidian.page.evaluate(() => ({ ...window.app.plugins.plugins.mathlive.settings, helpTipShown: true }));
-			await use({ ...obsidian, defaults });
+			const requests = [];
+			obsidian.context.on("request", (request) => {
+				const url = request.url();
+				if (/^(https?|wss?):/i.test(url) && !/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) {
+					requests.push(url);
+				}
+			});
+			const defaults = await obsidian.page.evaluate((id) => JSON.parse(JSON.stringify(window.app.plugins.plugins[id].settings)), PLUGIN_ID);
+			await use({ ...obsidian, defaults, requests });
 			await obsidian.close();
 		},
 		{ scope: "worker", timeout: 180_000 },
 	],
 
-	scanner: [
-		async ({}, use) => {
-			const scanner = await startStubScanner();
-			await use(scanner);
-			await scanner.close();
-		},
-		{ scope: "worker" },
-	],
-
 	page: async ({ obsidian }, use) => {
 		const { page, defaults } = obsidian;
 		const errors = [];
-		const onConsole = (message) => {
-			if (message.type() === "error" && message.text().includes("Plugin failure: mathlive")) {
-				errors.push(message.text());
-			}
-		};
 		const onPageError = (error) => {
-			if (String(error.stack).includes("plugin:mathlive")) {
+			if (String(error.stack).includes(`plugin:${PLUGIN_ID}`)) {
 				errors.push(error.stack);
 			}
 		};
-		page.on("console", onConsole);
+		const onConsole = (message) => {
+			if (message.type() === "error" && message.text().includes(PLUGIN_ID)) {
+				errors.push(message.text());
+			}
+		};
 		page.on("pageerror", onPageError);
-
+		page.on("console", onConsole);
 		await resetApp(page, defaults);
 		await use(page);
-
-		page.off("console", onConsole);
 		page.off("pageerror", onPageError);
-		// A plugin crash fails the test that caused it.
-		expect(errors, "MathLive crashed").toEqual([]);
+		page.off("console", onConsole);
+		expect(errors, "the plugin threw errors").toEqual([]);
 	},
 });
 
 export { expect };
 
-async function resetApp(page, defaults) {
-	// Close anything a previous test left open. Closing the editor window writes its formula
-	// into the note, so the note is reset afterwards.
+export async function resetApp(page, defaults, text = NOTE_TEXT) {
 	await page.evaluate(() => {
 		window.app.setting?.close();
 		document.querySelectorAll(".notice").forEach((notice) => notice.remove());
-		if (window.__e2eOriginalOpen) {
-			window.open = window.__e2eOriginalOpen;
-			window.__e2eOriginalOpen = undefined;
-		}
+		window.mathVirtualKeyboard?.hide();
 		return true;
 	});
 	await expect(async () => {
 		if ((await page.locator(".modal-container, .menu").count()) > 0) {
 			await page.keyboard.press("Escape");
+			await page.evaluate(() => {
+				document.querySelectorAll(".modal-container .mle-confirm-modal button:not(.mod-cta):not(.mod-warning)").forEach((b) => b.click());
+				return true;
+			});
 		}
 		await expect(page.locator(".modal-container, .menu")).toHaveCount(0, { timeout: 1000 });
-	}).toPass({ timeout: 10_000 });
+	}).toPass({ timeout: 15_000 });
 
 	await page.evaluate(
-		async ({ text, defaults }) => {
+		async ({ text, defaults, id }) => {
 			const app = window.app;
 			app.changeTheme("moonstone");
-
-			const plugin = app.plugins.plugins.mathlive;
-			plugin.account.cancelConnect();
+			const plugin = app.plugins.plugins[id];
 			if (plugin.showRawLatex) {
 				plugin.toggleRawLatex();
 			}
-			plugin.settings = { ...defaults };
+			plugin.settings = JSON.parse(JSON.stringify(defaults));
 			await plugin.saveSettings();
-
+			plugin.applyLanguage?.();
+			plugin.refreshEditors?.();
 			const file = app.vault.getAbstractFileByPath("Test.md");
 			const leaf = app.workspace.getLeaf(false);
 			await leaf.openFile(file, { state: { mode: "source", source: false } });
@@ -102,133 +94,86 @@ async function resetApp(page, defaults) {
 			await leaf.view.save();
 			return true;
 		},
-		{ text: NOTE_TEXT, defaults }
+		{ text, defaults, id: PLUGIN_ID }
 	);
-	await expect(page.locator(".cm-content math-field")).toHaveCount(3);
+	// A save left over from the previous test can land after the one above
+	// on a slow machine: wait until the file on disk holds the note, saving again if not.
+	await expect(async () => {
+		const onDisk = await page.evaluate(async (text) => {
+			const app = window.app;
+			const view = app.workspace.getMostRecentLeaf()?.view;
+			const current = await app.vault.adapter.read("Test.md");
+			if (current !== text) {
+				view?.editor?.setValue(text);
+				await view?.save();
+			}
+			return current;
+		}, text);
+		expect(onDisk).toBe(text);
+	}).toPass({ timeout: 10_000, intervals: [200, 300, 500] });
 }
 
-// Small helpers shared by the specs.
+// Helpers shared by the specs.
 
 export const noteText = (page) => page.evaluate(() => window.app.workspace.activeEditor.editor.getValue());
 
-export const noteLine = (page, startsWith) =>
-	page.evaluate((prefix) => window.app.workspace.activeEditor.editor.getValue().split("\n").find((line) => line.startsWith(prefix)), startsWith);
+export const fileText = (page) => page.evaluate(() => window.app.vault.adapter.read("Test.md"));
 
-export const notices = (page) => page.locator(".notice");
-
-// The plugin reads its settings from memory, so tests wait for the save only briefly: right after
-// a PDF conversion writes its note, Obsidian has been seen to drop the save's promise unresolved.
 export const setSettings = (page, values) =>
-	page.evaluate(async (values) => {
-		const plugin = window.app.plugins.plugins.mathlive;
-		Object.assign(plugin.settings, values);
-		await Promise.race([plugin.saveSettings(), new Promise((resolve) => setTimeout(resolve, 2000))]);
-		return true;
-	}, values);
+	page.evaluate(
+		async ({ values, id }) => {
+			const plugin = window.app.plugins.plugins[id];
+			Object.assign(plugin.settings, values);
+			await plugin.saveSettings();
+			plugin.applyLanguage?.();
+			plugin.refreshEditors?.();
+			return true;
+		},
+		{ values, id: PLUGIN_ID }
+	);
 
-export const runCommand = (page, id) =>
-	page.evaluate((id) => window.app.commands.executeCommandById(id), id);
+export const runCommand = (page, command) => page.evaluate((id) => window.app.commands.executeCommandById(id), `${PLUGIN_ID}:${command}`);
 
-export const putImageOnClipboard = (page) =>
-	page.evaluate((file) => {
-		const { clipboard, nativeImage } = window.require("electron");
-		clipboard.writeImage(nativeImage.createFromPath(file));
-		return clipboard.availableFormats().includes("image/png");
-	}, FORMULA_IMAGE);
+// Puts the cursor at the n-th occurrence of `text` in the note, `offset` characters into it.
+export const placeCursor = (page, text, offset = 1, occurrence = 0) =>
+	page.evaluate(
+		({ text, offset, occurrence }) => {
+			const editor = window.app.workspace.activeEditor.editor;
+			const value = editor.getValue();
+			let index = -1;
+			for (let i = 0; i <= occurrence; i++) {
+				index = value.indexOf(text, index + 1);
+			}
+			if (index < 0) {
+				throw new Error(`"${text}" not found`);
+			}
+			editor.setCursor(editor.offsetToPos(index + offset));
+			editor.focus();
+			return true;
+		},
+		{ text, offset, occurrence }
+	);
 
-export const clearClipboard = (page) =>
-	page.evaluate(() => {
-		window.require("electron").clipboard.clear();
-		return true;
-	});
+export const setMode = (page, mode, source = false) =>
+	page.evaluate(
+		async ({ mode, source }) => {
+			const leaf = window.app.workspace.getLeaf(false);
+			await leaf.setViewState({ ...leaf.getViewState(), state: { ...leaf.getViewState().state, mode, source } });
+			return true;
+		},
+		{ mode, source }
+	);
 
-export const inlineField = (page, index = 0) => page.locator(".cm-content .obsidian-mathlive-codemirror-wrapper.inline math-field").nth(index);
-export const blockField = (page) => page.locator(".cm-content .obsidian-mathlive-codemirror-wrapper:not(.inline) math-field").first();
-export const modalField = (page) => page.locator("#mathlive-modal-field");
-export const inlineWidget = (page, index = 0) => page.locator(".cm-content .obsidian-mathlive-codemirror-wrapper.inline").nth(index);
-export const blockWidget = (page) => page.locator(".cm-content .obsidian-mathlive-codemirror-wrapper:not(.inline)").first();
-export const menuItem = (page, title) => page.locator(".menu .menu-item", { hasText: title });
+export const editorModal = (page) => page.locator(".modal.mle-editor-modal");
+export const latexInput = (page) => page.locator(".mle-editor-modal .mle-latex-input");
+export const confirmButton = (page) => page.locator(".mle-editor-modal .mle-confirm");
+export const cancelButton = (page) => page.locator(".mle-editor-modal .mle-cancel");
 
-// A formula's buttons show while the mouse is over it, so point at the formula first.
-export async function clickWidgetButton(widget, name) {
-	await widget.locator("math-field").hover({ position: { x: 5, y: 5 } });
-	await widget.getByRole("button", { name }).click();
+// Replaces the LaTeX in the editor window's LaTeX box, as typing would.
+export async function typeLatex(page, latex) {
+	const input = latexInput(page);
+	await input.fill(latex);
+	await input.dispatchEvent("input");
 }
 
-// Picks an action from the editor window's ✨ AI fill menu.
-export async function modalAiAction(page, title) {
-	await page.locator(".mathlive-modal-root .mathlive-ai-fill-button").click();
-	await menuItem(page, title).click();
-}
-
-// Opens a formula's ✨ menu and returns Obsidian's menu.
-export async function openWidgetMenu(page, widget) {
-	await clickWidgetButton(widget, "AI fill");
-	const menu = page.locator(".menu");
-	await expect(menu).toBeVisible();
-	return menu;
-}
-
-// Records the links the plugin opens instead of opening a browser.
-export const recordOpenedUrls = (page) =>
-	page.evaluate(() => {
-		window.__e2eOriginalOpen ??= window.open;
-		window.__e2eOpenedUrls = [];
-		window.open = (url) => {
-			window.__e2eOpenedUrls.push(String(url));
-			return null;
-		};
-		return true;
-	});
-
-export const openedUrls = (page) => page.evaluate(() => window.__e2eOpenedUrls ?? []);
-
-// Clicks a formula and waits until it keeps keyboard focus, so typing reaches it. A click
-// first lands in the note, and the plugin moves focus into the formula a moment later.
-export async function focusField(field) {
-	const hasFocus = () => field.evaluate((element) => element.ownerDocument.activeElement === element);
-	await field.click();
-	await expect(async () => {
-		expect(await hasFocus()).toBe(true);
-		await field.page().waitForTimeout(300);
-		expect(await hasFocus()).toBe(true);
-	}).toPass({ timeout: 10_000 });
-}
-
-// Waits until the editor window's formula is ready for typing.
-export async function waitForModalField(page) {
-	const field = modalField(page);
-	// hasFocus() can report true before the browser has moved focus, so check the document.
-	await expect.poll(() => field.evaluate((element) => element.ownerDocument.activeElement === element)).toBe(true);
-	return field;
-}
-
-// Waits until the formula editors stop being redrawn, so a click lands on the one that stays.
-export async function waitForStableWidgets(page) {
-	await expect(page.locator(".cm-content math-field")).toHaveCount(3);
-	await page.evaluate(() => {
-		document.querySelectorAll(".cm-content math-field").forEach((field) => (field.dataset.e2eMark = "1"));
-		return true;
-	});
-	await expect(async () => {
-		await page.waitForTimeout(500);
-		const marked = await page.locator(".cm-content math-field[data-e2e-mark]").count();
-		if (marked !== 3) {
-			await page.evaluate(() => {
-				document.querySelectorAll(".cm-content math-field").forEach((field) => (field.dataset.e2eMark = "1"));
-				return true;
-			});
-		}
-		expect(marked).toBe(3);
-	}).toPass({ timeout: 10_000 });
-}
-
-// Widgets draw their toolbar once, so settings that change it need the note opened again.
-export const reopenNote = async (page) => {
-	await page.evaluate(async () => {
-		const leaf = window.app.workspace.getLeaf(false);
-		await leaf.rebuildView();
-		return true;
-	});
-	await waitForStableWidgets(page);
-};
+export const modalLatex = (page) => page.evaluate(() => document.querySelector("#mle-editor-field")?.getValue?.("latex-expanded") ?? null);

@@ -20,5 +20,5 @@
       "ES2018"
     ]
   },
-  "include": ["**/*.ts", "**/*.d.ts"]
+  "include": ["src/**/*.ts", "tests/unit/**/*.ts"]
 }

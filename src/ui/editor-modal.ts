@@ -1,0 +1,792 @@
+// The editor window: a toolbar of structures and symbols at the top, the visual formula in the
+// middle, its LaTeX below (each updates the other), and Confirm / Cancel / Copy at the bottom.
+// Built on the original MathLive plugin's editor window, rewritten around EditTarget so it can
+// insert, edit in place, or edit a note seen in the reading view.
+
+import { Modal, Notice, Platform, Scope, setIcon, setTooltip } from "obsidian";
+import type { MathfieldElement } from "mathlive";
+import { pick, t, type MessageKey } from "../i18n";
+import type { PluginHost } from "../host";
+import type { EditTarget } from "../editor/edit-target";
+import { toMathJaxLatex } from "../latex/mathjax-latex";
+import { toEditorLatex, toNoteLatex } from "../latex/line-breaks";
+import { structuralLatexError } from "../latex/validate";
+import {
+	closeMathfieldMenu,
+	createMathfield,
+	hideShownMenu,
+	insertIntoMathfield,
+	latexError,
+	moveVirtualKeyboard,
+} from "../mathlive/shared";
+import type { EditorView } from "../settings";
+import { confirmDialog, copyText, renderPreview, segmented } from "./common";
+import { DEFAULT_FREQUENT, PALETTE, PALETTE_ITEMS, type PaletteItem } from "./palette";
+
+// MathLive's syntax errors that make the LaTeX unusable. Others (such as a command MathLive doesn't
+// know but MathJax does) are only shown as a warning.
+const BLOCKING_MATHLIVE_ERRORS = new Set([
+	"unbalanced-braces",
+	"unbalanced-environment",
+	"unbalanced-mode-shift",
+	"missing-argument",
+	"unexpected-end-of-string",
+	"unexpected-delimiter",
+]);
+
+const HISTORY_LIMIT = 200;
+
+export class MathEditorModal extends Modal {
+	private mfe?: MathfieldElement;
+	private latexInput?: HTMLTextAreaElement;
+	private latexStatus?: HTMLElement;
+	private previewEl?: HTMLElement;
+	private toolbarEl?: HTMLElement;
+	private bodyEl?: HTMLElement;
+	private keyboardEl?: HTMLElement;
+	private escapeScope?: Scope;
+	private resizeObserver?: ResizeObserver;
+
+	// The LaTeX that will be saved: from the visual editor after GUI edits, or exactly as typed
+	// after edits in the LaTeX box, so hand-written LaTeX keeps its formatting.
+	private latex: string;
+	private inline: boolean;
+	private latexValid = true;
+	private view: EditorView;
+	private fontSize: number;
+	private showPreview: boolean;
+	private showToolbar: boolean;
+	private closingConfirmed = false;
+	private busy = false;
+	private history: string[] = [];
+	private historyIndex = -1;
+	private historyTimer: number | null = null;
+	private previewTimer: number | null = null;
+	private latexTimer: number | null = null;
+
+	constructor(
+		private readonly host: PluginHost,
+		private readonly target: EditTarget
+	) {
+		super(host.app);
+		this.latex = target.initialLatex;
+		this.inline = target.inline;
+		const settings = host.settings;
+		this.view = settings.editorView;
+		this.fontSize = settings.editorFontSize;
+		this.showPreview = settings.showPreview;
+		this.showToolbar = settings.showToolbar;
+	}
+
+	// LaTeX typed in the box that hasn't been read yet, or can't be, counts as a change too.
+	private get changed(): boolean {
+		return (
+			this.latex !== this.target.initialLatex ||
+			this.inline !== this.target.inline ||
+			this.latexTimer !== null ||
+			!this.latexValid
+		);
+	}
+
+	onOpen() {
+		const { modalEl, contentEl } = this;
+		modalEl.addClass("mle-editor-modal");
+		this.containerEl.addClass("mle-editor-container");
+		const settings = this.host.settings;
+		if (settings.rememberWindowSize && settings.windowWidth > 0 && settings.windowHeight > 0) {
+			modalEl.style.width = `${Math.min(settings.windowWidth, window.innerWidth - 16)}px`;
+			modalEl.style.height = `${Math.min(settings.windowHeight, window.innerHeight - 16)}px`;
+		}
+		this.titleEl.setText(this.titleText());
+
+		this.buildHeader(contentEl);
+		this.toolbarEl = contentEl.createDiv({ cls: "mle-toolbar" });
+		this.buildToolbar();
+		this.bodyEl = contentEl.createDiv({ cls: "mle-editor-body" });
+		this.buildMathfield(this.bodyEl);
+		this.buildLatexBox(this.bodyEl);
+		this.previewEl = this.bodyEl.createDiv({ cls: "mle-preview", attr: { "aria-label": t("editor.preview") } });
+		this.buildFooter(contentEl);
+
+		// The math keyboard opens at the bottom of this window's screen.
+		this.keyboardEl = this.containerEl.createDiv({ cls: "mle-virtual-keyboard" });
+		moveVirtualKeyboard(this.keyboardEl);
+
+		this.scope.register(["Mod"], "Enter", () => {
+			void this.confirm();
+			return false;
+		});
+		// Escape closes MathLive's menus first, then asks before discarding changes.
+		const escape = new Scope(this.scope);
+		escape.register([], "Escape", () => {
+			if (hideShownMenu()) {
+				return false;
+			}
+			if (this.mfe && closeMathfieldMenu(this.mfe)) {
+				return false;
+			}
+			void this.cancel();
+			return false;
+		});
+		this.app.keymap.pushScope(escape);
+		this.escapeScope = escape;
+
+		this.applyView();
+		this.applyFontSize();
+		this.recordHistory(true);
+		this.updatePreview();
+		this.focusWhenShown();
+		if (settings.showKeyboardOnOpen) {
+			window.setTimeout(() => window.mathVirtualKeyboard?.show(), 150);
+		}
+		if (settings.rememberWindowSize) {
+			this.resizeObserver = new ResizeObserver(() => {
+				// Read on close; observing only keeps the size up to date if the window is closed
+				// by Obsidian itself.
+				this.rememberSize();
+			});
+			this.resizeObserver.observe(modalEl);
+		}
+	}
+
+	private titleText(): string {
+		const kind = this.inline ? t("editor.kindInline") : t("editor.kindBlock");
+		const action = this.target.isNew ? t("editor.titleNew") : t("editor.titleEdit");
+		const where = this.target.location ? ` — ${this.target.location}` : "";
+		return t("editor.titleFormat", { action, kind }) + where;
+	}
+
+	// ---------------------------------------------------------------- header
+
+	private buildHeader(parent: HTMLElement) {
+		const header = parent.createDiv({ cls: "mle-editor-header" });
+
+		segmented(
+			header,
+			[
+				{ value: "inline", label: t("editor.kindInline") },
+				{ value: "block", label: t("editor.kindBlock") },
+			],
+			this.inline ? "inline" : "block",
+			(value) => {
+				this.inline = value === "inline";
+				this.titleEl.setText(this.titleText());
+				this.updatePreview();
+			},
+			"mle-kind-switch"
+		);
+
+		segmented<EditorView>(
+			header,
+			[
+				{ value: "gui", label: t("editor.viewGui") },
+				{ value: "latex", label: t("editor.viewLatex") },
+				{ value: "both", label: t("editor.viewBoth") },
+			],
+			this.view,
+			(value) => {
+				this.view = value;
+				this.applyView();
+				this.rememberView();
+			},
+			"mle-view-switch"
+		);
+
+		const tools = header.createDiv({ cls: "mle-header-tools" });
+		this.iconButton(tools, "panel-top", "editor.toggleToolbar", () => {
+			this.showToolbar = !this.showToolbar;
+			this.applyView();
+			this.rememberView();
+		});
+		this.iconButton(tools, "keyboard", "editor.toggleKeyboard", () => {
+			const keyboard = window.mathVirtualKeyboard;
+			if (!keyboard) {
+				return;
+			}
+			if (keyboard.visible) {
+				keyboard.hide();
+			} else {
+				this.mfe?.focus();
+				keyboard.show();
+			}
+		});
+		this.iconButton(tools, "eye", "editor.togglePreview", () => {
+			this.showPreview = !this.showPreview;
+			this.applyView();
+			this.updatePreview();
+			this.rememberView();
+		});
+		this.iconButton(tools, "zoom-out", "editor.zoomOut", () => this.zoom(-2));
+		this.iconButton(tools, "zoom-in", "editor.zoomIn", () => this.zoom(2));
+		tools.createDiv({ cls: "mle-separator" });
+		this.iconButton(tools, "layout-template", "editor.templates", () =>
+			this.host.pickTemplate((latex) => this.insertLatex(latex))
+		);
+		this.iconButton(tools, "star", "editor.favorites", () => this.host.pickFavorite((latex) => this.insertLatex(latex)));
+		this.iconButton(tools, "bookmark-plus", "editor.addFavorite", () => {
+			if (!this.latex.trim()) {
+				new Notice(t("notice.emptyFormula"));
+				return;
+			}
+			this.host.addFavorite(this.latex);
+		}, "mle-add-favorite");
+		if (this.host.recognitionEnabled()) {
+			this.iconButton(tools, "scan-text", "editor.recognize", () => void this.recognize());
+		}
+		this.iconButton(tools, "circle-help", "editor.help", () => this.host.openHelp());
+	}
+
+	private iconButton(parent: HTMLElement, icon: string, label: MessageKey, onClick: () => void, cls = ""): HTMLElement {
+		// Divs, not buttons: Obsidian focuses a window's first button as it opens, which would take
+		// the focus from the formula.
+		const button = parent.createDiv({
+			cls: `clickable-icon mle-icon-button ${cls}`.trim(),
+			attr: { role: "button", tabindex: "0", "aria-label": t(label), "data-action": label },
+		});
+		setIcon(button, icon);
+		setTooltip(button, t(label));
+		button.addEventListener("mousedown", (event) => event.preventDefault());
+		button.addEventListener("click", onClick);
+		button.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" || event.key === " ") {
+				event.preventDefault();
+				onClick();
+			}
+		});
+		return button;
+	}
+
+	// ---------------------------------------------------------------- toolbar
+
+	private buildToolbar() {
+		const toolbar = this.toolbarEl;
+		if (!toolbar) {
+			return;
+		}
+		toolbar.empty();
+		toolbar.toggleClass("is-compact", this.host.settings.compactToolbar);
+		const tabs = toolbar.createDiv({ cls: "mle-toolbar-tabs", attr: { role: "tablist" } });
+		const grid = toolbar.createDiv({ cls: "mle-toolbar-grid", attr: { role: "tabpanel" } });
+		const categories = [{ id: "frequent", label: "toolbar.frequent" as MessageKey }, ...PALETTE.map((category) => ({ id: category.id, label: category.label }))];
+		let active = categories.some((category) => category.id === this.host.settings.lastToolbarTab) ? this.host.settings.lastToolbarTab : "frequent";
+		const tabButtons = new Map<string, HTMLElement>();
+		const show = (id: string) => {
+			active = id;
+			for (const [key, tab] of tabButtons) {
+				tab.toggleClass("is-active", key === id);
+				tab.setAttr("aria-selected", key === id ? "true" : "false");
+			}
+			grid.empty();
+			const items = id === "frequent" ? this.frequentItems() : PALETTE.find((category) => category.id === id)?.items ?? [];
+			for (const item of items) {
+				this.paletteButton(grid, item);
+			}
+		};
+		for (const category of categories) {
+			const tab = tabs.createEl("button", {
+				cls: "mle-toolbar-tab",
+				text: t(category.label),
+				attr: { type: "button", role: "tab", "data-category": category.id },
+			});
+			tab.addEventListener("mousedown", (event) => event.preventDefault());
+			tab.addEventListener("click", () => {
+				show(category.id);
+				if (this.host.settings.lastToolbarTab !== category.id) {
+					this.host.settings.lastToolbarTab = category.id;
+					void this.host.saveSettings();
+				}
+			});
+			tabButtons.set(category.id, tab);
+		}
+		show(active);
+	}
+
+	private frequentItems(): PaletteItem[] {
+		const usage = this.host.settings.paletteUsage;
+		const used = Object.entries(usage)
+			.filter(([id]) => PALETTE_ITEMS.has(id))
+			.sort((a, b) => b[1] - a[1])
+			.map(([id]) => id);
+		const ids = [...new Set([...used.slice(0, 16), ...DEFAULT_FREQUENT])].slice(0, 30);
+		return ids.map((id) => PALETTE_ITEMS.get(id)).filter((item): item is PaletteItem => Boolean(item));
+	}
+
+	private paletteButton(parent: HTMLElement, item: PaletteItem) {
+		const name = pick(item.name);
+		const button = parent.createEl("button", {
+			cls: "mle-palette-button",
+			attr: { type: "button", "aria-label": name, "data-item": item.id },
+		});
+		setTooltip(button, `${name}\n${item.insert.replace(/#@|#\?/g, "□")}`);
+		renderPreview(button.createSpan({ cls: "mle-palette-preview" }), item.preview);
+		button.addEventListener("mousedown", (event) => event.preventDefault());
+		button.addEventListener("click", () => {
+			this.insertPaletteItem(item);
+		});
+	}
+
+	private insertPaletteItem(item: PaletteItem) {
+		const mfe = this.mfe;
+		if (!mfe) {
+			return;
+		}
+		if (this.view === "latex") {
+			// Typing LaTeX: the button's LaTeX goes in at the cursor of the LaTeX box.
+			this.insertIntoLatexBox(item.insert.replace(/#@/g, "").replace(/#\?/g, ""));
+		} else {
+			mfe.focus();
+			mfe.insert(item.insert, { format: "latex", selectionMode: "placeholder", focus: true, scrollIntoView: true });
+			this.onMathfieldInput();
+		}
+		const usage = this.host.settings.paletteUsage;
+		usage[item.id] = (usage[item.id] ?? 0) + 1;
+		void this.host.saveSettings();
+	}
+
+	// ---------------------------------------------------------------- formula
+
+	private buildMathfield(parent: HTMLElement) {
+		const wrap = parent.createDiv({ cls: "mle-mathfield-wrap" });
+		const mfe = createMathfield({
+			initialValue: this.inline ? this.latex : toEditorLatex(this.latex),
+			inline: false,
+			id: "mle-editor-field",
+		});
+		mfe.defaultMode = "math";
+		mfe.mathVirtualKeyboardPolicy = this.host.settings.keyboardPolicy;
+		mfe.smartFence = true;
+		mfe.setAttribute("aria-label", t("editor.formula"));
+		mfe.addEventListener("input", () => this.onMathfieldInput());
+		// Ctrl/Cmd+Enter confirms from inside the formula too; MathLive would take it otherwise.
+		mfe.addEventListener(
+			"keydown",
+			(event: KeyboardEvent) => {
+				if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+					event.preventDefault();
+					event.stopPropagation();
+					void this.confirm();
+				}
+			},
+			{ capture: true }
+		);
+		wrap.appendChild(mfe);
+		this.mfe = mfe;
+	}
+
+	private onMathfieldInput() {
+		const mfe = this.mfe;
+		if (!mfe) {
+			return;
+		}
+		const value = toMathJaxLatex(mfe.value);
+		this.latex = this.inline ? value : toNoteLatex(value, this.target.initialLatex);
+		this.latexValid = true;
+		if (this.latexInput && this.latexInput.doc.activeElement !== this.latexInput) {
+			this.latexInput.value = this.latex;
+		}
+		this.setLatexStatus(null);
+		this.scheduleHistory();
+		this.schedulePreview();
+	}
+
+	// ---------------------------------------------------------------- LaTeX box
+
+	private buildLatexBox(parent: HTMLElement) {
+		const box = parent.createDiv({ cls: "mle-latex-box" });
+		const label = box.createDiv({ cls: "mle-latex-label" });
+		label.createSpan({ text: t("editor.latexLabel") });
+		const copy = label.createEl("button", { cls: "mle-link-button", text: t("editor.copyLatex"), attr: { type: "button" } });
+		copy.addEventListener("click", () => void copyText(this.latex));
+		const input = box.createEl("textarea", {
+			cls: "mle-latex-input",
+			attr: { spellcheck: "false", autocapitalize: "off", autocomplete: "off", rows: "3", "aria-label": t("editor.latexLabel"), placeholder: t("editor.latexPlaceholder") },
+		});
+		input.value = this.latex;
+		input.addEventListener("input", () => {
+			if (this.latexTimer !== null) {
+				window.clearTimeout(this.latexTimer);
+			}
+			this.latexTimer = window.setTimeout(() => {
+				this.latexTimer = null;
+				void this.onLatexInput();
+			}, 250);
+		});
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+				event.preventDefault();
+				void this.confirm();
+			}
+		});
+		this.latexInput = input;
+		this.latexStatus = box.createDiv({ cls: "mle-latex-status", attr: { "aria-live": "polite" } });
+	}
+
+	private insertIntoLatexBox(text: string) {
+		const input = this.latexInput;
+		if (!input) {
+			return;
+		}
+		const start = input.selectionStart ?? input.value.length;
+		const end = input.selectionEnd ?? input.value.length;
+		input.setRangeText(text, start, end, "end");
+		input.focus();
+		void this.onLatexInput();
+	}
+
+	// LaTeX typed by hand goes to the visual editor only when it is valid; until then the formula
+	// keeps its last good state and the box says what is wrong.
+	private async onLatexInput() {
+		const input = this.latexInput;
+		if (!input) {
+			return;
+		}
+		const text = input.value;
+		const structural = structuralLatexError(text);
+		if (structural) {
+			this.latexValid = false;
+			this.setLatexStatus(t(`latexError.${structural.code}` as MessageKey), "error");
+			return;
+		}
+		let code: string | null = null;
+		try {
+			code = await latexError(text);
+		} catch {
+			code = null;
+		}
+		if (input.value !== text) {
+			// Typed more while checking.
+			return;
+		}
+		if (code && BLOCKING_MATHLIVE_ERRORS.has(code)) {
+			this.latexValid = false;
+			this.setLatexStatus(t("latexError.generic", { code }), "error");
+			return;
+		}
+		this.latexValid = true;
+		this.latex = this.inline ? text.replace(/\s*\n\s*/g, " ") : text;
+		this.mfe?.setValue(this.inline ? text : toEditorLatex(text), { silenceNotifications: true });
+		this.setLatexStatus(code ? t("latexWarning.unknown") : null, code ? "warning" : undefined);
+		this.scheduleHistory();
+		this.schedulePreview();
+	}
+
+	private setLatexStatus(message: string | null, kind?: "error" | "warning") {
+		const status = this.latexStatus;
+		if (!status) {
+			return;
+		}
+		status.setText(message ?? "");
+		status.toggleClass("is-error", kind === "error");
+		status.toggleClass("is-warning", kind === "warning");
+		this.latexInput?.toggleClass("has-error", kind === "error");
+	}
+
+	// ---------------------------------------------------------------- preview
+
+	private schedulePreview() {
+		if (!this.showPreview) {
+			return;
+		}
+		if (this.previewTimer !== null) {
+			window.clearTimeout(this.previewTimer);
+		}
+		this.previewTimer = window.setTimeout(() => {
+			this.previewTimer = null;
+			this.updatePreview();
+		}, 150);
+	}
+
+	// What the note will show, drawn by Obsidian's MathJax.
+	private updatePreview() {
+		const preview = this.previewEl;
+		if (!preview || !this.showPreview) {
+			return;
+		}
+		if (!this.latex.trim()) {
+			preview.empty();
+			preview.createSpan({ cls: "mle-preview-empty", text: t("editor.previewEmpty") });
+			return;
+		}
+		renderPreview(preview, this.latex, !this.inline);
+	}
+
+	// ---------------------------------------------------------------- footer
+
+	private buildFooter(parent: HTMLElement) {
+		const footer = parent.createDiv({ cls: "mle-editor-footer" });
+		const left = footer.createDiv({ cls: "mle-footer-left" });
+		this.iconButton(left, "undo-2", "editor.undo", () => this.undo(), "mle-undo");
+		this.iconButton(left, "redo-2", "editor.redo", () => this.redo(), "mle-redo");
+		this.iconButton(left, "copy", "editor.copyLatex", () => void copyText(this.latex), "mle-copy");
+		if (!this.target.isNew && this.target.remove) {
+			this.iconButton(left, "trash-2", "editor.delete", () => void this.deleteFormula(), "mle-delete");
+		}
+		const right = footer.createDiv({ cls: "mle-footer-right" });
+		const cancel = right.createEl("button", { cls: "mle-cancel", text: t("common.cancel"), attr: { type: "button" } });
+		cancel.addEventListener("click", () => void this.cancel());
+		const confirm = right.createEl("button", { cls: "mod-cta mle-confirm", attr: { type: "button" } });
+		confirm.createSpan({ text: this.target.isNew ? t("editor.insert") : t("editor.confirm") });
+		if (!Platform.isMobile) {
+			confirm.createEl("kbd", { cls: "mle-kbd", text: Platform.isMacOS ? "⌘↵" : "Ctrl+Enter" });
+		}
+		confirm.addEventListener("click", () => void this.confirm());
+	}
+
+	// ---------------------------------------------------------------- view
+
+	private applyView() {
+		this.contentEl.toggleClass("mle-view-gui", this.view === "gui");
+		this.contentEl.toggleClass("mle-view-latex", this.view === "latex");
+		this.contentEl.toggleClass("mle-view-both", this.view === "both");
+		this.contentEl.toggleClass("mle-hide-toolbar", !this.showToolbar);
+		this.contentEl.toggleClass("mle-show-preview", this.showPreview);
+		if (this.view === "latex") {
+			window.setTimeout(() => this.latexInput?.focus(), 0);
+		}
+	}
+
+	private applyFontSize() {
+		this.mfe?.style.setProperty("font-size", `${this.fontSize}px`);
+		this.contentEl.style.setProperty("--mle-editor-font-size", `${this.fontSize}px`);
+	}
+
+	private zoom(delta: number) {
+		this.fontSize = Math.max(12, Math.min(64, this.fontSize + delta));
+		this.applyFontSize();
+		if (this.host.settings.rememberViewSettings) {
+			this.host.settings.editorFontSize = this.fontSize;
+			void this.host.saveSettings();
+		}
+	}
+
+	private rememberView() {
+		if (!this.host.settings.rememberViewSettings) {
+			return;
+		}
+		this.host.settings.editorView = this.view;
+		this.host.settings.showPreview = this.showPreview;
+		this.host.settings.showToolbar = this.showToolbar;
+		void this.host.saveSettings();
+	}
+
+	private rememberSize() {
+		if (!this.host.settings.rememberWindowSize || !this.modalEl.isConnected) {
+			return;
+		}
+		const width = Math.round(this.modalEl.offsetWidth);
+		const height = Math.round(this.modalEl.offsetHeight);
+		if (width > 200 && height > 150) {
+			this.host.settings.windowWidth = width;
+			this.host.settings.windowHeight = height;
+		}
+	}
+
+	// ---------------------------------------------------------------- history
+
+	private scheduleHistory() {
+		if (this.historyTimer !== null) {
+			window.clearTimeout(this.historyTimer);
+		}
+		this.historyTimer = window.setTimeout(() => {
+			this.historyTimer = null;
+			this.recordHistory();
+		}, 350);
+	}
+
+	private recordHistory(initial = false) {
+		if (!initial && this.history[this.historyIndex] === this.latex) {
+			return;
+		}
+		this.history = this.history.slice(0, this.historyIndex + 1);
+		this.history.push(this.latex);
+		if (this.history.length > HISTORY_LIMIT) {
+			this.history.shift();
+		}
+		this.historyIndex = this.history.length - 1;
+	}
+
+	private undo() {
+		if (this.historyTimer !== null) {
+			window.clearTimeout(this.historyTimer);
+			this.historyTimer = null;
+			this.recordHistory();
+		}
+		if (this.historyIndex <= 0) {
+			return;
+		}
+		this.historyIndex -= 1;
+		this.setLatex(this.history[this.historyIndex]);
+	}
+
+	private redo() {
+		if (this.historyIndex >= this.history.length - 1) {
+			return;
+		}
+		this.historyIndex += 1;
+		this.setLatex(this.history[this.historyIndex]);
+	}
+
+	private setLatex(latex: string) {
+		this.latex = latex;
+		this.latexValid = true;
+		this.mfe?.setValue(this.inline ? latex : toEditorLatex(latex), { silenceNotifications: true });
+		if (this.latexInput) {
+			this.latexInput.value = latex;
+		}
+		this.setLatexStatus(null);
+		this.schedulePreview();
+	}
+
+	// Puts LaTeX from a template, a favorite or a scan at the formula's cursor.
+	insertLatex(latex: string) {
+		const mfe = this.mfe;
+		if (!mfe) {
+			return;
+		}
+		insertIntoMathfield(mfe, latex);
+		this.onMathfieldInput();
+		this.focusWhenShown();
+	}
+
+	private async recognize() {
+		const latex = await this.host.recognizeClipboardImage();
+		if (latex) {
+			this.insertLatex(latex);
+		}
+	}
+
+	// ---------------------------------------------------------------- closing
+
+	private async confirm() {
+		if (this.busy) {
+			return;
+		}
+		await this.flushLatexInput();
+		if (!this.latexValid) {
+			new Notice(t("notice.fixLatexFirst"));
+			this.latexInput?.focus();
+			return;
+		}
+		if (!this.target.isNew && !this.latex.trim() && this.target.remove) {
+			await this.deleteFormula();
+			return;
+		}
+		this.busy = true;
+		try {
+			const ok = await this.target.apply(this.latex, this.inline);
+			if (ok) {
+				this.closingConfirmed = true;
+				this.close();
+			}
+		} catch (error) {
+			console.error("MathLive Enhanced: couldn't save the formula", error);
+			new Notice(t("notice.saveFailed"));
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	private async deleteFormula() {
+		if (!this.target.remove) {
+			return;
+		}
+		const yes = await confirmDialog(this.app, {
+			title: t("confirm.deleteTitle"),
+			message: t("confirm.deleteMessage"),
+			confirm: t("common.delete"),
+			danger: true,
+		});
+		if (!yes) {
+			return;
+		}
+		if (await this.target.remove()) {
+			this.closingConfirmed = true;
+			this.close();
+		}
+	}
+
+	// Reads LaTeX typed in the last moments, before the pause that would read it.
+	private async flushLatexInput() {
+		if (this.latexTimer !== null) {
+			window.clearTimeout(this.latexTimer);
+			this.latexTimer = null;
+			await this.onLatexInput();
+		}
+	}
+
+	private async cancel() {
+		await this.flushLatexInput();
+		if (this.changed && this.host.settings.confirmOnCancel) {
+			const yes = await confirmDialog(this.app, {
+				title: t("confirm.discardTitle"),
+				message: t("confirm.discardMessage"),
+				confirm: t("confirm.discard"),
+				cancel: t("confirm.keepEditing"),
+				danger: true,
+			});
+			if (!yes) {
+				this.focusWhenShown();
+				return;
+			}
+		}
+		this.closingConfirmed = true;
+		this.close();
+	}
+
+	// Closing by the window's ✕ or a click beside it counts as Cancel, so unsaved changes are asked
+	// about first.
+	close() {
+		if (!this.closingConfirmed && this.changed && this.host.settings.confirmOnCancel) {
+			void this.cancel();
+			return;
+		}
+		super.close();
+	}
+
+	onClose() {
+		this.rememberSize();
+		void this.host.saveSettings();
+		this.resizeObserver?.disconnect();
+		for (const timer of [this.historyTimer, this.previewTimer, this.latexTimer]) {
+			if (timer !== null) {
+				window.clearTimeout(timer);
+			}
+		}
+		if (this.mfe) {
+			closeMathfieldMenu(this.mfe);
+		}
+		if (this.escapeScope) {
+			this.app.keymap.popScope(this.escapeScope);
+		}
+		try {
+			window.mathVirtualKeyboard?.hide();
+		} catch {
+			// Its window has closed.
+		}
+		moveVirtualKeyboard(this.containerEl.doc.body);
+		this.contentEl.empty();
+	}
+
+	// Obsidian focuses the window's first button as it opens, and MathLive can't take focus until
+	// the window has finished appearing, so keep focusing the formula until it sticks.
+	private focusWhenShown() {
+		const win = this.contentEl.win;
+		const doc = this.contentEl.doc;
+		const deadline = Date.now() + 1000;
+		const tryFocus = () => {
+			const target = this.view === "latex" ? this.latexInput : this.mfe;
+			if (!target?.isConnected || doc.activeElement === target) {
+				return;
+			}
+			const active = doc.activeElement;
+			if (active && active !== doc.body && !this.modalEl.contains(active)) {
+				return;
+			}
+			target.focus();
+			if (Date.now() < deadline) {
+				win.requestAnimationFrame(tryFocus);
+			}
+		};
+		tryFocus();
+	}
+}

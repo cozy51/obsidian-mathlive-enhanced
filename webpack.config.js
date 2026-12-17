@@ -18,14 +18,14 @@ const codemirrorExternals = [
 const webpack = require("webpack");
 
 module.exports = {
-    mode: "development",
-    devtool: false,
-    entry: "./main.ts",
+        devtool: false,
+    entry: "./src/main.ts",
     module: {
       rules: [
         {
           test: /\.(ts)$/,
-          use: "ts-loader",
+          // Types are checked by `npm run typecheck` (tsc), so bundling only transpiles.
+          use: { loader: "ts-loader", options: { transpileOnly: true } },
           exclude: /node_modules/,
         },
         {
@@ -47,12 +47,11 @@ module.exports = {
       ...codemirrorExternals,
     },
     plugins: [
-      // The MathLive server the build talks to. Release tags with "-staging" build against staging.
       new webpack.DefinePlugin({
-        MATHLIVE_ORIGIN: JSON.stringify(process.env.MATHLIVE_ORIGIN || "https://mathlive.danz.blog"),
-        MATHLIVE_VERSION: JSON.stringify(require("./manifest.json").version),
+        PLUGIN_VERSION: JSON.stringify(require("./manifest.json").version),
       }),
     ],
+    performance: { hints: false },
     output: {
       path: __dirname + '/dist',
       filename: "../main.js",

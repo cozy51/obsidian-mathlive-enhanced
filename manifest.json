@@ -1,11 +1,10 @@
 {
-	"id": "mathlive",
-	"name": "MathLive",
-	"version": "2.10.0",
-	"minAppVersion": "1.1.0",
-	"description": "Visual LaTeX math editor with formula OCR. Scan screenshots, PDFs and handwriting into editable equations.",
-	"author": "Dan Zilberman",
-	"authorUrl": "https://github.com/danzilberdan",
-	"fundingUrl": "https://www.buymeacoffee.com/danzilberdan",
+	"id": "mathlive-enhanced",
+	"name": "MathLive Enhanced",
+	"version": "1.0.0",
+	"minAppVersion": "1.8.7",
+	"description": "Japanese-ready visual math editor: build formulas with a GUI like a word processor's equation editor, with templates, favorites and full offline use. Fork of MathLive.",
+	"author": "cozy51",
+	"authorUrl": "https://github.com/cozy51",
 	"isDesktopOnly": false
 }
