@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-mathlive-enhanced",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "MathLive Enhanced: Japanese-ready, offline visual math editor for Obsidian (fork of obsidian-mathlive)",
 	"main": "main.js",
 	"private": true,
@@ -16,7 +16,15 @@
 		"check:offline": "node scripts/check-no-network.mjs",
 		"check:mobile": "node scripts/check-mobile-load.mjs"
 	},
-	"keywords": ["obsidian-plugin", "latex", "math", "mathjax", "equation-editor", "japanese", "mathlive"],
+	"keywords": [
+		"obsidian-plugin",
+		"latex",
+		"math",
+		"mathjax",
+		"equation-editor",
+		"japanese",
+		"mathlive"
+	],
 	"author": "cozy51",
 	"license": "MIT",
 	"devDependencies": {
