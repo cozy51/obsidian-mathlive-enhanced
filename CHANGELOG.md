@@ -2,6 +2,13 @@
 
 このプロジェクトは [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) の形式に沿い、[セマンティック バージョニング](https://semver.org/lang/ja/) を採用しています。
 
+## [未リリース]
+
+### 変更
+
+- ビルド済みの `main.js` をリポジトリ直下にコミットするようにしました。**Code → Download ZIP** からでも、ビルドせずに `main.js`・`manifest.json`・`styles.css` の 3 ファイルでインストールできます。
+- CI でコミット済みの `main.js` がソースと一致するかを検査し、`main` への push 時には自動で再ビルドしてコミットします。
+
 ## [1.0.0] - 2026-12-17
 
 [danzilberdan/obsidian-mathlive](https://github.com/danzilberdan/obsidian-mathlive) 2.10.0 からのフォークとして最初のリリースです。プラグイン ID は `mathlive-enhanced` です。

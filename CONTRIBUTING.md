@@ -11,6 +11,7 @@ Issue の「不具合の報告」テンプレートを使い、Obsidian とプ�
 1. [DEVELOPMENT.md](DEVELOPMENT.md) に従ってビルドし、テスト用の保管庫で動作を確認します。
 2. 1 つのプルリクエストは 1 つの修正・機能にまとめます。
 3. `npm run lint`・`npm test`・`npm run build`・`npm run check:offline` がすべて通ることを確認します。
+   ソースを変えた場合は、`npm run build` で作り直した `main.js` も一緒にコミットしてください(CI が一致を検査します)。
 4. 機能を追加・変更したら `tests/e2e/` に UI テストを追加し、`npm run test:e2e` を実行します。
 5. UI の文言は `src/i18n/locales/` の日英両方に追加します。
 
