@@ -11,8 +11,8 @@ test.describe("plugin", () => {
 		}), PLUGIN_ID);
 		expect(state.commands).toEqual(
 			[
-				"add-to-favorites", "copy-latex", "delete-math", "duplicate-math", "edit-math", "insert-block-math", "insert-inline-math",
-				"insert-math", "open-favorites", "open-help", "open-templates", "toggle-inline-block", "toggle-raw-latex",
+				"add-to-favorites", "copy-latex", "delete-math", "duplicate-math", "edit-math", "insert-block-math", "insert-calc",
+				"insert-inline-math", "insert-math", "open-favorites", "open-help", "open-templates", "toggle-inline-block", "toggle-raw-latex",
 			].map((command) => `${PLUGIN_ID}:${command}`)
 		);
 		expect(state.body).toEqual(expect.arrayContaining(["mle-widgets-inline", "mle-widgets-block"]));

@@ -63,7 +63,7 @@ export class FormulaClickHandler {
 			return;
 		}
 		const target = event.target as HTMLElement | null;
-		if (!target?.closest) {
+		if (!target?.closest || target.closest(".mle-calc-block")) {
 			return;
 		}
 		const settings = this.hooks.getSettings();

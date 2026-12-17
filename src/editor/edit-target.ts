@@ -9,6 +9,7 @@ import { t } from "../i18n";
 import { collectMathSpans, type MathSpan } from "../latex/math-ranges";
 import { applyChange, deleteMath, insertNewMath, replaceMath, type TextChange } from "../latex/note-ops";
 import type { InsertMode } from "../settings";
+import { withCalc } from "../calc/note-ops";
 
 export interface EditTarget {
 	initialLatex: string;
@@ -16,8 +17,13 @@ export interface EditTarget {
 	isNew: boolean;
 	// Where it is, for the window's title, such as the note's name in the reading view.
 	location?: string;
-	apply(latex: string, inline: boolean): Promise<boolean>;
+	// `calc`: the formula's calculation block to write with it (content), remove (null), or leave
+	// as it is (undefined).
+	apply(latex: string, inline: boolean, calc?: string | null): Promise<boolean>;
 	remove?(): Promise<boolean>;
+	// The note's text and where the formula is (or will go), so a calculation can use the formulas
+	// above it.
+	calcContext?(): { text: string; from: number } | null;
 }
 
 // Formulas in a quote or callout carry the quote's "> " on each line; editing those as one block
@@ -85,24 +91,33 @@ export class EditorTarget implements EditTarget {
 		return found;
 	}
 
-	async apply(latex: string, inline: boolean): Promise<boolean> {
+	async apply(latex: string, inline: boolean, calc?: string | null): Promise<boolean> {
 		const text = this.editor.getValue();
 		if (!this.span) {
 			if (!latex.trim()) {
 				return true;
 			}
-			this.change(insertNewMath(text, this.insertAt, latex, inline ? "inline" : "block"));
+			this.change(withCalc(text, insertNewMath(text, this.insertAt, latex, inline ? "inline" : "block"), calc));
 			return true;
 		}
-		if (latex === this.span.latex && inline === this.span.isInline) {
+		if (latex === this.span.latex && inline === this.span.isInline && calc === undefined) {
 			return true;
 		}
 		const span = this.current();
 		if (!span) {
 			return false;
 		}
-		this.change(replaceMath(text, span, latex, inline));
+		const change = withCalc(text, replaceMath(text, span, latex, inline), calc);
+		if (change.from !== change.to || change.insert) {
+			this.change(change);
+		}
 		return true;
+	}
+
+	calcContext(): { text: string; from: number } {
+		const text = this.editor.getValue();
+		const span = this.span ? findAgain(text, this.span, this.originalText) : null;
+		return { text, from: span ? span.from : this.insertAt };
 	}
 
 	async remove(): Promise<boolean> {
@@ -152,11 +167,15 @@ export class FileTarget implements EditTarget {
 		return ok;
 	}
 
-	apply(latex: string, inline: boolean): Promise<boolean> {
-		if (latex === this.span.latex && inline === this.span.isInline) {
+	apply(latex: string, inline: boolean, calc?: string | null): Promise<boolean> {
+		if (latex === this.span.latex && inline === this.span.isInline && calc === undefined) {
 			return Promise.resolve(true);
 		}
-		return this.process((text, span) => replaceMath(text, span, latex, inline));
+		return this.process((text, span) => withCalc(text, replaceMath(text, span, latex, inline), calc));
+	}
+
+	calcContext(): { text: string; from: number } {
+		return { text: this.sourceAtOpen, from: this.span.from };
 	}
 
 	remove(): Promise<boolean> {

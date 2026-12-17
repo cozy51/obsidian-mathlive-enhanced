@@ -21,6 +21,10 @@ import {
 } from "../mathlive/shared";
 import type { EditorView } from "../settings";
 import { confirmDialog, copyText, renderPreview, segmented } from "./common";
+import { CalcPanel } from "./calc-panel";
+import { type CalcData, type CalcVariable, emptyCalcData, parseCalcBlock, serializeCalcBlock } from "../calc/calc-block";
+import { calcBlockAfter, type CalcInput, evaluateNote, findCalcBlocks, findCalcUnits } from "../calc/note-model";
+import { blockFormulaAt } from "../calc/note-ops";
 import { DEFAULT_FREQUENT, PALETTE, PALETTE_ITEMS, type PaletteItem } from "./palette";
 
 // MathLive's syntax errors that make the LaTeX unusable. Others (such as a command MathLive doesn't
@@ -64,9 +68,25 @@ export class MathEditorModal extends Modal {
 	private previewTimer: number | null = null;
 	private latexTimer: number | null = null;
 
+	// Calculation mode: the formula with its variables and results.
+	private calcMode = false;
+	private calcData: CalcData = emptyCalcData();
+	// The calculation block as it was when the window opened ("" when there was none).
+	private calcAtOpen: string | null = null;
+	private removeCalc = false;
+	private calcTimer: number | null = null;
+	private calcArea?: HTMLElement;
+	private calcPanel?: CalcPanel;
+	private removeNote?: HTMLElement;
+	private modeSwitch?: { set(value: "formula" | "calc"): void; el: HTMLElement };
+	private kindSwitch?: { set(value: "inline" | "block"): void };
+	// The note around the formula, for values from the formulas above it.
+	private calcNote: { text: string; from: number } | null = null;
+
 	constructor(
 		private readonly host: PluginHost,
-		private readonly target: EditTarget
+		private readonly target: EditTarget,
+		private readonly options: { calc?: boolean; templateId?: string } = {}
 	) {
 		super(host.app);
 		this.latex = target.initialLatex;
@@ -84,7 +104,8 @@ export class MathEditorModal extends Modal {
 			this.latex !== this.target.initialLatex ||
 			this.inline !== this.target.inline ||
 			this.latexTimer !== null ||
-			!this.latexValid
+			!this.latexValid ||
+			this.calcArgument() !== undefined
 		);
 	}
 
@@ -98,6 +119,7 @@ export class MathEditorModal extends Modal {
 			modalEl.style.height = `${Math.min(settings.windowHeight, window.innerHeight - 16)}px`;
 		}
 		this.titleEl.setText(this.titleText());
+		this.loadCalc();
 
 		this.buildHeader(contentEl);
 		this.toolbarEl = contentEl.createDiv({ cls: "mle-toolbar" });
@@ -106,6 +128,7 @@ export class MathEditorModal extends Modal {
 		this.buildMathfield(this.bodyEl);
 		this.buildLatexBox(this.bodyEl);
 		this.previewEl = this.bodyEl.createDiv({ cls: "mle-preview", attr: { "aria-label": t("editor.preview") } });
+		this.buildCalcArea(this.bodyEl);
 		this.buildFooter(contentEl);
 
 		// The math keyboard opens at the bottom of this window's screen.
@@ -135,6 +158,7 @@ export class MathEditorModal extends Modal {
 		this.applyFontSize();
 		this.recordHistory(true);
 		this.updatePreview();
+		this.applyCalcMode();
 		this.focusWhenShown();
 		if (settings.showKeyboardOnOpen) {
 			window.setTimeout(() => window.mathVirtualKeyboard?.show(), 150);
@@ -161,7 +185,29 @@ export class MathEditorModal extends Modal {
 	private buildHeader(parent: HTMLElement) {
 		const header = parent.createDiv({ cls: "mle-editor-header" });
 
-		segmented(
+		this.modeSwitch = segmented<"formula" | "calc">(
+			header,
+			[
+				{ value: "formula", label: t("editor.modeFormula") },
+				{ value: "calc", label: t("editor.modeCalc") },
+			],
+			this.calcMode ? "calc" : "formula",
+			(value) => {
+				this.calcMode = value === "calc";
+				if (this.calcMode && this.inline) {
+					// Calculations are block formulas.
+					this.inline = false;
+					this.kindSwitch?.set("block");
+					this.titleEl.setText(this.titleText());
+					this.updatePreview();
+				}
+				this.applyCalcMode();
+			},
+			"mle-mode-switch"
+		);
+		setTooltip(this.modeSwitch.el, t("editor.modeSwitch"));
+
+		this.kindSwitch = segmented(
 			header,
 			[
 				{ value: "inline", label: t("editor.kindInline") },
@@ -170,6 +216,11 @@ export class MathEditorModal extends Modal {
 			this.inline ? "inline" : "block",
 			(value) => {
 				this.inline = value === "inline";
+				if (this.inline && this.calcMode) {
+					this.calcMode = false;
+					this.modeSwitch?.set("formula");
+					this.applyCalcMode();
+				}
 				this.titleEl.setText(this.titleText());
 				this.updatePreview();
 			},
@@ -387,6 +438,7 @@ export class MathEditorModal extends Modal {
 		this.setLatexStatus(null);
 		this.scheduleHistory();
 		this.schedulePreview();
+		this.scheduleCalc();
 	}
 
 	// ---------------------------------------------------------------- LaTeX box
@@ -468,6 +520,7 @@ export class MathEditorModal extends Modal {
 		this.setLatexStatus(code ? t("latexWarning.unknown") : null, code ? "warning" : undefined);
 		this.scheduleHistory();
 		this.schedulePreview();
+		this.scheduleCalc();
 	}
 
 	private setLatexStatus(message: string | null, kind?: "error" | "warning") {
@@ -508,6 +561,160 @@ export class MathEditorModal extends Modal {
 			return;
 		}
 		renderPreview(preview, this.latex, !this.inline);
+	}
+
+
+	// ---------------------------------------------------------------- calculation
+
+	// The calculation block saved after the formula, if any, and the note around it.
+	private loadCalc() {
+		this.calcNote = this.target.calcContext?.() ?? null;
+		const note = this.calcNote;
+		if (note && !this.target.isNew) {
+			const span = blockFormulaAt(note.text, note.from);
+			const block = span ? calcBlockAfter(note.text, span, findCalcBlocks(note.text)) : null;
+			if (block) {
+				this.calcData = parseCalcBlock(block.content);
+				this.calcAtOpen = block.content;
+				this.calcMode = true;
+			}
+		}
+		if (this.options.calc) {
+			this.calcMode = true;
+			this.inline = false;
+		}
+		if (this.options.templateId) {
+			this.calcData.template = this.options.templateId;
+		}
+	}
+
+	private buildCalcArea(parent: HTMLElement) {
+		const area = parent.createDiv({ cls: "mle-calc-area" });
+		const bar = area.createDiv({ cls: "mle-calc-bar" });
+		bar.createDiv({ cls: "mle-calc-hint", text: t("calc.hint") });
+		const remove = bar.createEl("button", { cls: "mle-link-button mle-calc-remove", text: t("calc.remove"), attr: { type: "button" } });
+		this.removeNote = area.createDiv({ cls: "mle-calc-remove-note" });
+		remove.addEventListener("click", () => {
+			this.removeCalc = !this.removeCalc;
+			remove.setText(this.removeCalc ? t("calc.removeUndo") : t("calc.remove"));
+			this.updateRemoveNote();
+		});
+		remove.toggle(this.calcAtOpen !== null);
+		this.calcPanel = new CalcPanel(area, {
+			editable: true,
+			live: true,
+			onChange: (name, field, value) => this.onCalcInput(name, field, value),
+			format: () => this.host.numberFormat(),
+		});
+		this.calcArea = area;
+	}
+
+	private updateRemoveNote() {
+		const note = this.removeNote;
+		if (!note) {
+			return;
+		}
+		note.toggle(this.removeCalc);
+		note.setText(this.removeCalc ? t("calc.removeOn") : "");
+		this.calcPanel?.el.toggleClass("is-removed", this.removeCalc);
+	}
+
+	private applyCalcMode() {
+		this.contentEl.toggleClass("mle-calc-mode", this.calcMode);
+		this.calcArea?.toggle(this.calcMode);
+		this.updateRemoveNote();
+		if (this.calcMode) {
+			this.updateCalc();
+		}
+	}
+
+	private onCalcInput(name: string, field: "value" | "unit" | "description", value: string) {
+		let variable = this.calcData.variables.find((each) => each.name === name);
+		if (!variable) {
+			variable = { name, value: "", unit: "", description: "" };
+			this.calcData.variables.push(variable);
+		}
+		variable[field] = value;
+		this.scheduleCalc();
+	}
+
+	private scheduleCalc() {
+		if (!this.calcMode) {
+			return;
+		}
+		if (this.calcTimer !== null) {
+			window.clearTimeout(this.calcTimer);
+		}
+		// After a short pause, so a formula being typed isn't reported half-written.
+		this.calcTimer = window.setTimeout(() => {
+			this.calcTimer = null;
+			this.updateCalc();
+		}, 300);
+	}
+
+	// The note's calculations with this formula in its place, calculated together.
+	private updateCalc() {
+		const panel = this.calcPanel;
+		if (!panel || !this.calcMode) {
+			return;
+		}
+		const note = this.calcNote;
+		const inputs: CalcInput[] = [];
+		let index = 0;
+		if (note) {
+			const units = findCalcUnits(note.text);
+			for (const unit of units) {
+				if (unit.math.from === note.from && !this.target.isNew) {
+					continue;
+				}
+				if (unit.math.from < note.from) {
+					index += 1;
+				}
+				inputs.push({ latex: unit.math.latex, data: parseCalcBlock(unit.block.content) });
+			}
+		}
+		const templateId = this.calcData.template;
+		const template = this.host.calcTemplate(this.latex, templateId);
+		const data: CalcData = { ...this.calcData, template: template?.id ?? templateId };
+		inputs.splice(index, 0, { latex: this.latex, data });
+		const results = evaluateNote(inputs, { hints: (latex, id) => this.host.calcHints(latex, id) });
+		const result = results[index];
+		// What a template says becomes the starting description and unit, saved with the values. A
+		// result's unit stays a suggestion (see formatQuantity's `soft`).
+		for (const row of result.rows) {
+			if (row.role !== "unused" && row.hint && !this.calcData.variables.some((each) => each.name === row.name)) {
+				this.calcData.variables.push({ name: row.name, value: "", unit: row.role === "input" ? row.hint.unit : "", description: row.hint.description });
+			}
+		}
+		panel.update({ result, display: "full", template, numberOf: (unit) => (unit >= index ? unit + 1 : unit + 1) });
+	}
+
+	// What to write after the formula: the calculation block (calculation mode), its removal, or
+	// nothing to change (undefined).
+	private calcArgument(): string | null | undefined {
+		if (this.removeCalc && this.calcAtOpen !== null) {
+			return null;
+		}
+		if (!this.calcMode || this.inline) {
+			return undefined;
+		}
+		const content = serializeCalcBlock(this.calcDataToSave());
+		return content === this.calcAtOpen ? undefined : content;
+	}
+
+	// The values of the variables the formula uses now. Variables taken out of the formula while
+	// editing are kept in the window (they come back if the formula does) but not saved.
+	private calcDataToSave(): CalcData {
+		const template = this.host.calcTemplate(this.latex, this.calcData.template);
+		const results = evaluateNote([{ latex: this.latex, data: this.calcData }], { hints: (latex, id) => this.host.calcHints(latex, id) });
+		const used = new Set(results[0].rows.filter((row) => row.role !== "unused").map((row) => row.name));
+		for (const statement of results[0].statements) {
+			if (statement.key) {
+				used.add(statement.key);
+			}
+		}
+		const variables: CalcVariable[] = this.calcData.variables.filter((variable) => used.has(variable.name));
+		return { ...this.calcData, variables, template: template?.id ?? this.calcData.template };
 	}
 
 	// ---------------------------------------------------------------- footer
@@ -635,6 +842,7 @@ export class MathEditorModal extends Modal {
 		}
 		this.setLatexStatus(null);
 		this.schedulePreview();
+		this.scheduleCalc();
 	}
 
 	// Puts LaTeX from a template, a favorite or a scan at the formula's cursor.
@@ -673,7 +881,7 @@ export class MathEditorModal extends Modal {
 		}
 		this.busy = true;
 		try {
-			const ok = await this.target.apply(this.latex, this.inline);
+			const ok = await this.target.apply(this.latex, this.inline, this.calcArgument());
 			if (ok) {
 				this.closingConfirmed = true;
 				this.close();
@@ -747,7 +955,7 @@ export class MathEditorModal extends Modal {
 		this.rememberSize();
 		void this.host.saveSettings();
 		this.resizeObserver?.disconnect();
-		for (const timer of [this.historyTimer, this.previewTimer, this.latexTimer]) {
+		for (const timer of [this.historyTimer, this.previewTimer, this.latexTimer, this.calcTimer]) {
 			if (timer !== null) {
 				window.clearTimeout(timer);
 			}

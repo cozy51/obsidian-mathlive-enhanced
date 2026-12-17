@@ -33,6 +33,7 @@
 		"css-loader": "^7.1.5",
 		"eslint": "^10.17.0",
 		"eslint-plugin-obsidianmd": "^0.4.2",
+		"minimizer-webpack-plugin": "^5.16.2",
 		"obsidian": "^1.14.4",
 		"ts-loader": "^9.4.4",
 		"tslib": "2.9.1",
@@ -46,6 +47,7 @@
 		"@codemirror/language": "^6.13.1",
 		"@codemirror/state": "^6.6.0",
 		"@codemirror/view": "^6.41.0",
+		"mathjs": "^15.3.0",
 		"mathlive": "^0.111.4"
 	}
 }

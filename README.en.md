@@ -20,6 +20,7 @@ Formulas are saved as standard `$...$` / `$$...$$` LaTeX in your notes, so they 
 - Insert, edit, duplicate, delete, copy LaTeX, switch inline ⇔ block, apply, cancel, undo and redo.
 - **52 templates** for basic math, machine design (stress, bending, torsion, second moment of area, section modulus, deflection, buckling, torque, power, springs, bearing life, thermal expansion…) and electricity/physics, each with variable meanings, units and conditions. Add, edit and delete your own.
 - **Favorites** with categories, descriptions and tags: search, sort, insert in one click, recently used, JSON export/import.
+- **Calculation (Mathcad-style)**: give a formula's variables values and units and the result updates as you type. Variables are found automatically; units are converted and checked by dimension (mm, N, MPa, N/mm², N·mm, kW…); formulas in a note share variables top to bottom; circular references, division by zero and unit mismatches are reported; significant digits are configurable. The formula stays standard LaTeX and only the values are saved, in a code block under it (results are recalculated, never saved). Works offline.
 - **Japanese / English** UI (automatic by default, following Obsidian).
 - Follows light, dark and community themes.
 
@@ -41,11 +42,33 @@ Or add `cozy51/obsidian-mathlive-enhanced` with [BRAT](https://github.com/TfTHac
 - Click toolbar buttons; `Tab` moves to the next box. `Ctrl/Cmd+Enter` applies, `Esc` cancels.
 - Formulas in notes: edit in place in Live Preview, double-click in the reading view, `Ctrl/Cmd+click` in source mode.
 
-Commands (all can get hotkeys): Insert formula, Insert inline formula, Insert block formula, Edit formula at cursor, Open formula templates, Open favorite formulas, Add formula at cursor to favorites, Copy LaTeX of formula at cursor, Switch formula at cursor between inline and block, Duplicate formula at cursor, Delete formula at cursor, Show formulas as raw LaTeX / as editors, Help.
+### Calculation
+
+1. Run **Insert a formula for calculation**, or switch the editor window's mode to **Calculate** (for a formula in the note: right-click → **Calculate with this formula**; for a template: **Insert for calculation**).
+2. Type the formula: its variables are listed. Enter values and units and the result appears at once.
+3. Apply: the values are saved right under the formula and the note shows the result, as formula only, formula + result, or formula + variables + result.
+
+````markdown
+$$
+\sigma=\frac{F}{A}
+$$
+```mle-calc
+F = 1000 [N]  // load
+A = 100 [mm^2]  // area
+```
+````
+
+The note shows **σ = 10 MPa**. Values calculated in a formula above (e.g. `A = b h`) are used by the formulas below it.
+
+- Single letters side by side multiply (`b h` = b×h). Subscripts are part of a name (`\sigma_t`, `P_{cr}`); longer names are written `\mathrm{Re}`.
+- Integrals, derivatives, matrices, sums and solving equations are not calculated (such formulas still display and edit, and say they can't be calculated).
+- Rules, units, the saved format and limits: see section 5 of the [user manual](docs/user-manual.md) (Japanese).
+
+Commands (all can get hotkeys): Insert formula, Insert a formula for calculation, Insert inline formula, Insert block formula, Edit formula at cursor, Open formula templates, Open favorite formulas, Add formula at cursor to favorites, Copy LaTeX of formula at cursor, Switch formula at cursor between inline and block, Duplicate formula at cursor, Delete formula at cursor, Show formulas as raw LaTeX / as editors, Help.
 
 ## Data and compatibility
 
-- Standard Markdown math only; no special format.
+- Standard Markdown math only; no special format. A calculation's values go in a ```` ```mle-calc ```` code block right after its formula (`name = value [unit]  // description`); results are not saved. It is plain text that reads without the plugin and diffs cleanly in Git. Formulas without a calculation get nothing added.
 - Notes made with the original MathLive plugin work as they are. Nothing is converted.
 - Settings, favorites and your templates are stored in `.obsidian/plugins/mathlive-enhanced/data.json`.
 - With the original MathLive plugin also enabled, this plugin's in-note editors step aside so formulas don't get two editors (configurable under Advanced). Commands and windows keep working.
@@ -56,8 +79,8 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (61) and UI tests (49) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (133, of which 72 for calculation) and UI tests (56, of which 7 for calculation) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The original copyright notice (© 2023 Dan Zilberman) is kept. The math engine is [MathLive](https://github.com/arnog/mathlive) (MIT).
+MIT. See [LICENSE](LICENSE). The original copyright notice (© 2023 Dan Zilberman) is kept. The math engine is [MathLive](https://github.com/arnog/mathlive) (MIT); calculation uses [math.js](https://mathjs.org/) (Apache-2.0) and its dependencies (decimal.js and others, MIT) for numbers and units; their license notices are kept in main.js.

@@ -44,6 +44,7 @@ export class MathLiveEnhancedSettingTab extends PluginSettingTab {
 		this.clicks();
 		this.favorites();
 		this.templates();
+		this.calculation();
 		this.recognition();
 		this.advanced();
 	}
@@ -247,6 +248,48 @@ export class MathLiveEnhancedSettingTab extends PluginSettingTab {
 			.setDesc(t("settings.manageFavoritesDesc", { count: this.plugin.settings.favorites.length }))
 			.addButton((button) => button.setButtonText(t("settings.open")).onClick(() => this.plugin.openFavorites()));
 		this.slider("settings.recentLimit", "settings.recentLimitDesc", 0, 30, 1, () => this.plugin.settings.recentLimit, (value) => (this.plugin.settings.recentLimit = value));
+	}
+
+	private calculation() {
+		this.heading("settings.calc");
+		this.dropdown<PluginSettings["calcDisplay"]>(
+			"settings.calcDisplay",
+			"settings.calcDisplayDesc",
+			[
+				["formula", "calc.display.formula"],
+				["result", "calc.display.result"],
+				["full", "calc.display.full"],
+			],
+			() => this.plugin.settings.calcDisplay,
+			(value) => (this.plugin.settings.calcDisplay = value)
+		);
+		this.dropdown<PluginSettings["calcRounding"]>(
+			"settings.calcRounding",
+			"settings.calcRoundingDesc",
+			[
+				["significant", "settings.calcSignificant"],
+				["decimals", "settings.calcDecimals"],
+			],
+			() => this.plugin.settings.calcRounding,
+			(value) => (this.plugin.settings.calcRounding = value),
+			() => this.redraw()
+		);
+		const decimals = this.plugin.settings.calcRounding === "decimals";
+		this.slider(
+			"settings.calcDigits",
+			"settings.calcDigitsDesc",
+			decimals ? 0 : 1,
+			decimals ? 10 : 15,
+			1,
+			() => (decimals ? this.plugin.settings.calcDecimalPlaces : this.plugin.settings.calcSignificantDigits),
+			(value) => {
+				if (decimals) {
+					this.plugin.settings.calcDecimalPlaces = value;
+				} else {
+					this.plugin.settings.calcSignificantDigits = value;
+				}
+			}
+		);
 	}
 
 	private templates() {

@@ -32,7 +32,7 @@ export class TemplatesModal extends Modal {
 	constructor(
 		private readonly host: PluginHost,
 		private readonly onInsert: (latex: string) => void,
-		private readonly options: { onOpenInEditor?: (latex: string) => void } = {}
+		private readonly options: { onOpenInEditor?: (latex: string) => void; onCalculate?: (template: FormulaTemplate) => void } = {}
 	) {
 		super(host.app);
 	}
@@ -202,6 +202,13 @@ export class TemplatesModal extends Modal {
 		const buttons = detail.createDiv({ cls: "mle-detail-buttons" });
 		const insert = buttons.createEl("button", { cls: "mod-cta mle-insert-button", text: t("common.insert"), attr: { type: "button" } });
 		insert.addEventListener("click", () => this.insert(template));
+		if (this.options.onCalculate) {
+			const calc = buttons.createEl("button", { cls: "mle-calc-insert-button", text: t("templates.insertCalc"), attr: { type: "button" } });
+			calc.addEventListener("click", () => {
+				this.close();
+				this.options.onCalculate?.(template);
+			});
+		}
 		if (this.options.onOpenInEditor) {
 			const open = buttons.createEl("button", { text: t("templates.openInEditor"), attr: { type: "button" } });
 			open.addEventListener("click", () => {

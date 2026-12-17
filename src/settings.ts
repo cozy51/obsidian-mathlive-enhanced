@@ -4,6 +4,8 @@
 import type { LanguageSetting } from "./i18n";
 import type { Favorite } from "./favorites/store";
 import type { UserTemplate } from "./templates/store";
+import type { CalcDisplay } from "./calc/calc-block";
+import type { RoundingMode } from "./calc/format";
 
 export type InsertMode = "auto" | "inline" | "block";
 export type EditorView = "gui" | "latex" | "both";
@@ -69,6 +71,12 @@ export interface PluginSettings {
 	hiddenBuiltinTemplates: string[];
 	showBuiltinTemplates: boolean;
 
+	// Calculation: what a formula with a calculation shows in the note, and how results are rounded.
+	calcDisplay: CalcDisplay;
+	calcRounding: RoundingMode;
+	calcSignificantDigits: number;
+	calcDecimalPlaces: number;
+
 	// Formula recognition (optional; a recognizer that runs on this computer)
 	enableLocalRecognition: boolean;
 	localRecognitionUrl: string;
@@ -130,6 +138,11 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	hiddenBuiltinTemplates: [],
 	showBuiltinTemplates: true,
 
+	calcDisplay: "full",
+	calcRounding: "significant",
+	calcSignificantDigits: 4,
+	calcDecimalPlaces: 2,
+
 	enableLocalRecognition: false,
 	localRecognitionUrl: "http://localhost:8502",
 
@@ -147,6 +160,13 @@ const LIMITS: Partial<Record<keyof PluginSettings, [number, number]>> = {
 	editorFontSize: [12, 64],
 	widgetFontScale: [70, 200],
 	recentLimit: [0, 30],
+	calcSignificantDigits: [1, 15],
+	calcDecimalPlaces: [0, 10],
+};
+
+const CHOICES: Partial<Record<keyof PluginSettings, readonly string[]>> = {
+	calcDisplay: ["formula", "result", "full"],
+	calcRounding: ["significant", "decimals"],
 };
 
 // Saved data from this or an older version, made whole: unknown keys dropped, wrong types and
@@ -173,6 +193,10 @@ export function normalizeSettings(saved: unknown): PluginSettings {
 			continue;
 		}
 		if (typeof fallback === "object" && (value === null || Array.isArray(value))) {
+			continue;
+		}
+		const choices = CHOICES[key];
+		if (choices && !choices.includes(value as string)) {
 			continue;
 		}
 		if (typeof value === "number") {

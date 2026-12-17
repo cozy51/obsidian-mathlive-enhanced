@@ -23,7 +23,7 @@ import {
 	shorthandSourceExtension,
 } from "./editor/shorthands";
 import { FormulaClickHandler, readingViewPostProcessor, spanAtCursor } from "./editor/click-handlers";
-import { EditorTarget, type EditTarget, FileTarget, isQuotedBlock } from "./editor/edit-target";
+import { EditorTarget, type EditTarget, FileTarget, fileFromPath, isQuotedBlock } from "./editor/edit-target";
 import { FavoriteStore } from "./favorites/store";
 import type { PluginHost } from "./host";
 import { resolveLanguage, setLanguage, t } from "./i18n";
@@ -55,6 +55,14 @@ import { FavoriteFormModal, FavoritesModal } from "./ui/favorites-modal";
 import { HelpModal } from "./ui/help-modal";
 import { MathLiveEnhancedSettingTab } from "./ui/settings-tab";
 import { TemplatesModal } from "./ui/templates-modal";
+import { CALC_BLOCK_LANGUAGE } from "./calc/calc-block";
+import type { NumberFormat } from "./calc/format";
+import type { CalcBlockRange, VariableHint } from "./calc/note-model";
+import { formulaBefore } from "./calc/note-model";
+import { withCalc } from "./calc/note-ops";
+import { CalcBlockRenderer } from "./calc/note-renderer";
+import { findTemplate, templateHints } from "./calc/template-hints";
+import type { FormulaTemplate } from "./templates/store";
 
 const BODY_CLASSES = ["mle-widgets-inline", "mle-widgets-block", "mle-editing-inline", "mle-editing-block"];
 
@@ -67,6 +75,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 	// Switched from a note's ⋯ menu, not saved: notes show raw LaTeX instead of editors.
 	private showRawLatex = false;
 	private clickHandler!: FormulaClickHandler;
+	private calcRenderer!: CalcBlockRenderer;
 
 	async onload() {
 		await this.loadSettings();
@@ -100,6 +109,12 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		);
 		this.registerEditorExtension(shorthandSourceExtension());
 		this.registerMarkdownPostProcessor(readingViewPostProcessor);
+
+		// Calculations: ```mle-calc blocks under formulas, calculated again whenever the note changes.
+		this.calcRenderer = new CalcBlockRenderer(this);
+		this.registerMarkdownCodeBlockProcessor(CALC_BLOCK_LANGUAGE, this.calcRenderer.process);
+		this.registerEvent(this.app.workspace.on("editor-change", (_editor, info) => this.calcRenderer.schedule(info.file?.path)));
+		this.registerEvent(this.app.vault.on("modify", (file) => this.calcRenderer.schedule(file.path)));
 
 		this.clickHandler = new FormulaClickHandler({
 			app: this.app,
@@ -162,6 +177,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 	}
 
 	onunload() {
+		this.calcRenderer?.clear();
 		stopWatchingKeyboardTaps();
 		resetKeyboardLayouts();
 		clearPreviewCache();
@@ -186,6 +202,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		await this.saveData(this.settings);
 		this.applyShorthands();
 		this.refreshEditors();
+		this.calcRenderer?.refreshAll();
 	}
 
 	async resetSettings() {
@@ -305,6 +322,11 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 			id: "insert-block-math",
 			name: t("command.insertBlock"),
 			editorCallback: (editor) => this.openForCursor(editor, "block", true),
+		});
+		this.addCommand({
+			id: "insert-calc",
+			name: t("command.insertCalc"),
+			editorCallback: (editor) => this.openCalcForCursor(editor),
 		});
 		this.addCommand({
 			id: "edit-math",
@@ -450,6 +472,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		const add = (title: string, icon: string, run: () => void) =>
 			menu.addItem((item: MenuItem) => item.setTitle(title).setIcon(icon).setSection(section).onClick(run));
 		add(t("menu.edit"), "pencil", () => this.editSpan(editor, span));
+		add(t("menu.calc"), "calculator", () => this.editSpan(editor, span, { calc: true }));
 		add(t("menu.copyLatex"), "clipboard-copy", () => void copyText(span.latex.trim()));
 		add(t("menu.duplicate"), "copy-plus", () => this.applyToEditor(editor, duplicateMath(editor.getValue(), span)));
 		add(span.isInline ? t("menu.toBlock") : t("menu.toInline"), "arrow-left-right", () =>
@@ -541,25 +564,85 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		this.openEditor(new EditorTarget(editor, null, editor.posToOffset(editor.getCursor()), mode, initialLatex));
 	}
 
-	editSpan(editor: Editor, span: MathSpan) {
+	editSpan(editor: Editor, span: MathSpan, options: { calc?: boolean } = {}) {
 		if (isQuotedBlock(span)) {
 			new Notice(t("notice.quotedBlock"));
 			return;
 		}
-		this.openEditor(new EditorTarget(editor, span, span.from, "auto"));
+		this.openEditor(new EditorTarget(editor, span, span.from, "auto"), options);
 	}
 
-	openEditor(target: EditTarget) {
+	// A new formula for calculation at the cursor (or the formula there, in calculation mode).
+	openCalcForCursor(editor: Editor, initialLatex?: string, templateId?: string) {
+		const span = initialLatex === undefined ? this.spanAt(editor) : null;
+		if (span) {
+			this.editSpan(editor, span, { calc: true });
+			return;
+		}
+		this.openEditor(new EditorTarget(editor, null, editor.posToOffset(editor.getCursor()), "block", initialLatex), { calc: true, templateId });
+	}
+
+	openEditor(target: EditTarget, options: { calc?: boolean; templateId?: string } = {}) {
 		if (!isMathliveLoaded()) {
 			new Notice(t("notice.mathliveLoading"));
 			void this.loadMathlive().then(() => {
 				if (isMathliveLoaded()) {
-					new MathEditorModal(this, target).open();
+					new MathEditorModal(this, target, options).open();
 				}
 			});
 			return;
 		}
-		new MathEditorModal(this, target).open();
+		new MathEditorModal(this, target, options).open();
+	}
+
+	// ---------------------------------------------------------------- calculation
+
+	calcTemplate(latex: string, id?: string): FormulaTemplate | undefined {
+		const named = id ? this.templates.get(id) : undefined;
+		return named ?? findTemplate(this.templates.all(), latex);
+	}
+
+	calcHints(latex: string, id?: string): Map<string, VariableHint> | null {
+		const template = this.calcTemplate(latex, id);
+		return template ? templateHints(template) : null;
+	}
+
+	numberFormat(): NumberFormat {
+		const settings = this.settings;
+		return settings.calcRounding === "decimals"
+			? { mode: "decimals", digits: settings.calcDecimalPlaces }
+			: { mode: "significant", digits: settings.calcSignificantDigits };
+	}
+
+	// Opens the editor window on the formula a calculation block in a note belongs to.
+	editCalcFormula(path: string, block: CalcBlockRange) {
+		let view: MarkdownView | null = null;
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			if (!view && leaf.view instanceof MarkdownView && leaf.view.file?.path === path && leaf.view.getMode() === "source") {
+				view = leaf.view;
+			}
+		});
+		const editorView = view as MarkdownView | null;
+		if (editorView) {
+			const text = editorView.editor.getValue();
+			const span = formulaBefore(text, block);
+			if (span) {
+				this.editSpan(editorView.editor, span, { calc: true });
+				return;
+			}
+		}
+		const file = fileFromPath(this.app, path);
+		if (!file) {
+			return;
+		}
+		void this.app.vault.cachedRead(file).then((text) => {
+			const span = formulaBefore(text, block);
+			if (span) {
+				this.openEditor(new FileTarget(this.app, file, text, span), { calc: true });
+			} else {
+				new Notice(t("calc.noFormula"));
+			}
+		});
 	}
 
 	private markdownViewFor(dom: HTMLElement): MarkdownView | null {
@@ -633,6 +716,14 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 					return;
 				}
 				this.openForCursor(target, this.settings.defaultInsertMode, true, latex);
+			},
+			onCalculate: (template) => {
+				const target = editor ?? this.noteEditor();
+				if (!target) {
+					new Notice(t("notice.openNoteFirst"));
+					return;
+				}
+				this.openCalcForCursor(target, template.latex, template.id);
 			},
 		}).open();
 	}
@@ -716,15 +807,23 @@ class SelectionTarget implements EditTarget {
 		this.inline = mode === "inline" || (mode === "auto" && !text.includes("\n"));
 	}
 
-	async apply(latex: string, inline: boolean): Promise<boolean> {
+	calcContext(): { text: string; from: number } {
+		return { text: this.editor.getValue(), from: this.from };
+	}
+
+	async apply(latex: string, inline: boolean, calc?: string | null): Promise<boolean> {
 		const current = this.editor.getValue().slice(this.from, this.from + this.text.length);
 		if (current !== this.text) {
 			new Notice(t("notice.formulaMoved"));
 			return false;
 		}
 		const wrapped = inline ? `$${latex.replace(/\s*\n\s*/g, " ").trim()}$` : `$$\n${latex.trim()}\n$$`;
-		const change: TextChange = { from: this.from, to: this.from + this.text.length, insert: latex.trim() ? wrapped : "", cursor: this.from + wrapped.length };
 		const before = this.editor.getValue();
+		const change: TextChange = withCalc(
+			before,
+			{ from: this.from, to: this.from + this.text.length, insert: latex.trim() ? wrapped : "", cursor: this.from + wrapped.length },
+			latex.trim() ? calc : undefined
+		);
 		this.editor.transaction(
 			{ changes: [{ from: this.editor.offsetToPos(change.from), to: this.editor.offsetToPos(change.to), text: change.insert }] },
 			"mathlive-enhanced"
