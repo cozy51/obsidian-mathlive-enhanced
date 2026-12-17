@@ -282,3 +282,29 @@ test.describe("other views", () => {
 		await expect.poll(() => noteText(page)).toContain("Same formula twice: $a+b$ and again $a\\cdot b$ here.");
 	});
 });
+
+test("the keyboard and menu buttons of a formula show their tooltips in full, above the formula", async ({ page }) => {
+	await setSettings(page, { language: "ja" });
+	const field = page.locator(".cm-content math-field").nth(3);
+	await field.click();
+	for (const [part, text] of [
+		["virtual-keyboard-toggle", "数式キーボードの表示切り替え"],
+		["menu-toggle", "メニュー"],
+	]) {
+		const toggle = field.locator(`[part=${part}]`);
+		// MathLive's own tooltip, drawn inside the formula where the line above cuts it off, is off.
+		await expect.poll(() => toggle.evaluate((el) => getComputedStyle(el, "::after").display)).toBe("none");
+		await toggle.hover();
+		const tooltip = page.locator("body > .mle-toggle-tooltip");
+		await expect(tooltip).toHaveText(text);
+		const [tip, button] = await Promise.all([tooltip.boundingBox(), toggle.boundingBox()]);
+		// One line, entirely above the button and centered on it.
+		expect(tip.height).toBeLessThan(40);
+		expect(tip.y + tip.height).toBeLessThanOrEqual(button.y);
+		expect(tip.y).toBeGreaterThanOrEqual(0);
+		expect(Math.abs(tip.x + tip.width / 2 - (button.x + button.width / 2))).toBeLessThan(2);
+		// Leaving the button, onto the formula, takes the tooltip away.
+		await field.hover({ position: { x: 10, y: 10 } });
+		await expect(tooltip).toHaveCount(0);
+	}
+});

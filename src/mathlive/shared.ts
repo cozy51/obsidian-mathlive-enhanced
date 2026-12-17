@@ -233,6 +233,91 @@ function keepTogglesInRow(mfe: MathfieldElement) {
 	}
 }
 
+// MathLive draws the tooltips of its keyboard and ☰ buttons with CSS inside the math-field, above
+// the button, so inside a note the line above or the edge of the editor cuts them off. Hide those and
+// show a tooltip that looks like Obsidian's, on top of everything. Obsidian's own tooltips can't be
+// used: it finds what the pointer is over and when it leaves from events on the page, which only see
+// the math-field, not the buttons inside it. The text is MathLive's, read on each hover, so it is in
+// the language set for MathLive.
+const TOGGLE_PARTS = ["virtual-keyboard-toggle", "menu-toggle"];
+const TOOLTIP_DELAY = 700;
+const TOOLTIP_GAP = 8;
+let noToggleTooltipSheet: CSSStyleSheet | undefined;
+
+function useObsidianTooltipsOnToggles(mfe: MathfieldElement) {
+	const root = mfe.shadowRoot;
+	if (!root || root.querySelector("[data-mle-tooltip]")) {
+		return;
+	}
+	// A constructed sheet only works in the document that made it, so popout windows get their own.
+	const win = mfe.win as Window & { CSSStyleSheet: typeof CSSStyleSheet };
+	const sheet = win === window ? (noToggleTooltipSheet ??= new CSSStyleSheet()) : new win.CSSStyleSheet();
+	if (sheet.cssRules.length === 0) {
+		sheet.replaceSync(TOGGLE_PARTS.map((part) => `[part="${part}"]::after`).join(", ") + " { display: none !important; }");
+	}
+	if (!root.adoptedStyleSheets.includes(sheet)) {
+		root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+	}
+
+	let tooltip: HTMLElement | null = null;
+	let timer: number | null = null;
+	const hide = () => {
+		if (timer !== null) {
+			win.clearTimeout(timer);
+			timer = null;
+		}
+		tooltip?.remove();
+		tooltip = null;
+	};
+	const show = (toggle: HTMLElement) => {
+		hide();
+		const text = toggle.getAttribute("data-tooltip");
+		if (!text || !toggle.isConnected) {
+			return;
+		}
+		const doc = toggle.ownerDocument;
+		tooltip = doc.body.createDiv({ cls: "tooltip mod-top mle-toggle-tooltip", text });
+		tooltip.createDiv("tooltip-arrow");
+		// Measure it at the top left corner, where nothing squeezes it, and keep that width.
+		tooltip.setCssStyles({ left: "0px", top: "0px" });
+		const target = toggle.getBoundingClientRect();
+		const box = tooltip.getBoundingClientRect();
+		tooltip.setCssStyles({ width: `${Math.ceil(box.width)}px` });
+		const width = doc.body.clientWidth;
+		// Obsidian's tooltip CSS centers the tooltip on `left`, so `left` is the middle of the button.
+		const half = box.width / 2;
+		const left = Math.min(Math.max(target.left + target.width / 2, TOOLTIP_GAP + half), width - half - TOOLTIP_GAP);
+		let top = target.top - TOOLTIP_GAP - box.height;
+		if (top < TOOLTIP_GAP) {
+			// No room above: show it below instead.
+			top = target.bottom + TOOLTIP_GAP;
+			tooltip.removeClass("mod-top");
+		}
+		tooltip.setCssStyles({ left: `${left}px`, top: `${top}px` });
+	};
+	for (const part of TOGGLE_PARTS) {
+		const toggle = root.querySelector<HTMLElement>(`[part="${part}"]`);
+		if (!toggle) {
+			continue;
+		}
+		toggle.dataset.mleTooltip = "";
+		toggle.addEventListener("pointerenter", (event: PointerEvent) => {
+			if (event.pointerType === "touch") {
+				return;
+			}
+			hide();
+			timer = win.setTimeout(() => {
+				timer = null;
+				show(toggle);
+			}, TOOLTIP_DELAY);
+		});
+		toggle.addEventListener("pointerleave", hide);
+		toggle.addEventListener("pointerdown", hide);
+	}
+	// The widget can be replaced while the pointer is on it (typing, a change to the note).
+	mfe.addEventListener("unmount", hide);
+}
+
 // MathLive makes room for its keyboard by adding the keyboard's height to the main window's bottom
 // padding, and puts back what was there when the keyboard closes. When a close is missed, the blank
 // strip stays, and the next keyboard adds its height on top of it. So after every change, make the
@@ -386,6 +471,7 @@ export function createMathfield(config: MathfieldConfig): MathfieldElement {
 	mfe.value = config.initialValue;
 	mfe.addEventListener("mount", () => {
 		styleMathfieldInPopout(mfe);
+		useObsidianTooltipsOnToggles(mfe);
 		if (!config.inline && !config.id) {
 			keepTogglesInRow(mfe);
 		}
