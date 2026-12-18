@@ -74,6 +74,38 @@ test.describe("the editor window", () => {
 		expect(await noteText(page)).toContain("$F=\\text{荷重}+1$Plain paragraph");
 	});
 
+	test("a click puts the caret where it lands, and typing on opening never erases the formula", async ({ page }) => {
+		await setSettings(page, { editorView: "gui" });
+		await placeCursor(page, "$x^2", 2);
+		await runCommand(page, "edit-math");
+		await expect(editorModal(page)).toBeVisible();
+		const field = page.locator("#mle-editor-field");
+		const state = () => page.evaluate(() => { const m = document.querySelector("#mle-editor-field"); return { value: m.value, collapsed: m.selection.ranges[0][0] === m.selection.ranges[0][1], position: m.position, end: m.lastOffset }; });
+		// Opened with the caret at the end, nothing selected: a key adds to the formula.
+		await expect.poll(state).toMatchObject({ collapsed: true });
+		const opened = await state();
+		expect(opened.position).toBe(opened.end);
+		await page.keyboard.type("+1");
+		await expect.poll(() => page.evaluate(() => document.querySelector("#mle-editor-field").value)).toBe("x^2+y^2=z^2+1");
+		// A click near the start moves the caret there (Obsidian makes the app unselectable, which
+		// MathLive takes as "ignore the mouse").
+		const line = await page.evaluate(() => {
+			const r = document.querySelector("#mle-editor-field").shadowRoot.querySelector(".ML__latex").getBoundingClientRect();
+			return { x: r.left, y: r.top + r.height / 2 };
+		});
+		await page.mouse.click(line.x + 2, line.y);
+		await expect.poll(async () => (await state()).position).toBe(0);
+		await page.keyboard.type("w");
+		await expect.poll(() => page.evaluate(() => document.querySelector("#mle-editor-field").value)).toBe("wx^2+y^2=z^2+1");
+		await expect(field).toHaveCSS("user-select", "text");
+		await cancelButton(page).click();
+		const discard = page.locator(".mle-confirm-modal button.mod-warning");
+		if (await discard.count()) {
+			await discard.click();
+		}
+		await expect(editorModal(page)).toHaveCount(0);
+	});
+
 	test("edits only the chosen one of two identical formulas", async ({ page }) => {
 		await placeCursor(page, "$a+b$", 2, 1);
 		await runCommand(page, "edit-math");
