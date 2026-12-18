@@ -4,16 +4,15 @@ MathLive Enhanced は Obsidian のコミュニティプラグインです。動�
 
 インストール後はすべての機能がオフラインで使えます。アカウント登録やログインは不要です。
 
-## 方法 1: GitHub Releases から手動でインストール
+## インストール方法
 
-1. [Releases ページ](https://github.com/cozy51/obsidian-mathlive-enhanced/releases) を開き、最新版の次のファイルをダウンロードします。
-   - `main.js`
-   - `manifest.json`
-   - `styles.css`
+`main` ブランチの直下に、ビルド済みの `main.js` と `manifest.json`・`styles.css` を常に最新の状態で置いています。ビルドは不要です。GitHub Releases は使いません(配布物はリポジトリ直下の 3 ファイルだけです)。
 
-   (3 ファイルをまとめた `mathlive-enhanced-<版>.zip` もあります。)
+1. 次の 3 ファイルをダウンロードします。どちらの方法でも同じファイルです。
+   - **ファイルごとに**: [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js)・[manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json)・[styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) を開いて保存します(GitHub のファイル画面では右上の「Download raw file」ボタン)。
+   - **まとめて**: [リポジトリのページ](https://github.com/cozy51/obsidian-mathlive-enhanced) で **Code → Download ZIP** を押して展開し、展開したフォルダ(`obsidian-mathlive-enhanced-main`)の直下にある 3 ファイルを使います。ほかのファイルやフォルダは不要です。
 2. 数式を使いたい保管庫のフォルダを開きます。Obsidian の **設定 → ファイルとリンク** の下や、保管庫一覧の「フォルダで表示」から開けます。
-3. 保管庫の中の `.obsidian/plugins/` に `mathlive-enhanced` というフォルダを作り、ダウンロードした 3 ファイルを入れます。
+3. 保管庫の中の `.obsidian/plugins/` に `mathlive-enhanced` というフォルダを作り、3 ファイルを入れます。
 
    ```
    保管庫/
@@ -29,28 +28,9 @@ MathLive Enhanced は Obsidian のコミュニティプラグインです。動�
 4. Obsidian を開き、**設定 → コミュニティプラグイン** で「制限モード」をオフにします(初回のみ)。
 5. 「インストール済みプラグイン」の一覧で **MathLive Enhanced** をオンにします。一覧に出ない場合は、一覧の上の再読み込みボタンを押すか Obsidian を再起動してください。
 
-## 方法 2: リポジトリの ZIP からインストール(ビルド不要)
-
-`main` ブランチの直下には、ビルド済みの `main.js` と `manifest.json`・`styles.css` を常に最新の状態で置いています。ビルドは不要です。
-
-1. [リポジトリのページ](https://github.com/cozy51/obsidian-mathlive-enhanced) で **Code → Download ZIP** を押してダウンロードし、展開します。
-2. 展開したフォルダ(`obsidian-mathlive-enhanced-main`)の直下にある次の 3 ファイルを、保管庫の `.obsidian/plugins/mathlive-enhanced/` に入れます。ほかのファイルやフォルダは不要です。
-   - `main.js`
-   - `manifest.json`
-   - `styles.css`
-3. 方法 1 の手順 4・5 と同じく、プラグインを有効にします。
-
-## 方法 3: BRAT でインストール
-
-1. コミュニティプラグイン [BRAT](https://github.com/TfTHacker/obsidian42-brat) をインストールして有効にします。
-2. コマンドパレットで「BRAT: Add a beta plugin for testing」を実行し、`cozy51/obsidian-mathlive-enhanced` を入力します。
-3. **設定 → コミュニティプラグイン** で MathLive Enhanced をオンにします。
-
-BRAT を使うと、新しい版が出たときに自動で更新できます。
-
 ## アップデート
 
-手動の場合は、同じフォルダの 3 ファイルを新しい版で上書きし、プラグインをオフ → オンにする(または Obsidian を再起動する)だけです。設定・お気に入り・自作テンプレート(`data.json`)はそのまま引き継がれます。
+同じ方法で最新の 3 ファイルをダウンロードして同じフォルダに上書きし、プラグインをオフ → オンにする(または Obsidian を再起動する)だけです。設定・お気に入り・自作テンプレート(`data.json`)はそのまま引き継がれます。
 
 ## 元の MathLive プラグインを使っている場合
 

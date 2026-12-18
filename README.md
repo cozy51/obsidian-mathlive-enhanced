@@ -33,23 +33,11 @@ Obsidian で、Word の数式エディタのように**見たまま数式を作�
 
 詳しくは [インストールガイド](docs/install.md) を参照してください。
 
-### GitHub Releases から(手動)
+`main` ブランチの直下に、ビルド済みの `main.js`・`manifest.json`・`styles.css` を常に最新の状態で置いています(ビルド不要。GitHub Releases は使いません)。
 
-1. [Releases](https://github.com/cozy51/obsidian-mathlive-enhanced/releases) から最新版の `main.js`、`manifest.json`、`styles.css`(または `mathlive-enhanced-<版>.zip`)をダウンロードします。
+1. [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js)・[manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json)・[styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) をダウンロードします(**Code → Download ZIP** で展開したフォルダ直下の 3 ファイルでも同じです)。
 2. 保管庫の `.obsidian/plugins/mathlive-enhanced/` フォルダを作り、3 つのファイルを入れます。
 3. Obsidian の **設定 → コミュニティプラグイン** で「MathLive Enhanced」を有効にします。
-
-### リポジトリの ZIP から(ビルド不要)
-
-`main` ブランチの直下には、ビルド済みの `main.js`・`manifest.json`・`styles.css` を常に最新の状態で置いています。
-
-1. GitHub の **Code → Download ZIP** でダウンロードして展開します。
-2. 展開したフォルダ直下の `main.js`、`manifest.json`、`styles.css` の 3 つを、保管庫の `.obsidian/plugins/mathlive-enhanced/` に入れます。
-3. Obsidian で「MathLive Enhanced」を有効にします。
-
-### BRAT から
-
-[BRAT](https://github.com/TfTHacker/obsidian42-brat) で `cozy51/obsidian-mathlive-enhanced` を追加します。
 
 ## 使い方
 
