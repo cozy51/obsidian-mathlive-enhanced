@@ -486,6 +486,19 @@ export class MathEditorModal extends Modal {
 		mfe.smartFence = true;
 		mfe.setAttribute("aria-label", t("editor.formula"));
 		mfe.addEventListener("input", () => this.onMathfieldInput());
+		// MathLive selects the whole formula as it first takes the focus, so the first key typed
+		// would replace it: put the caret at the end instead, once the focus has settled.
+		mfe.addEventListener(
+			"focus",
+			() => {
+				this.contentEl.win.requestAnimationFrame(() => {
+					if (mfe.selection.ranges[0][0] !== mfe.selection.ranges[0][1]) {
+						mfe.position = mfe.lastOffset;
+					}
+				});
+			},
+			{ once: true }
+		);
 		// Ctrl/Cmd+Enter confirms from inside the formula too; MathLive would take it otherwise.
 		mfe.addEventListener(
 			"keydown",
