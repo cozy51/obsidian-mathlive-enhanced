@@ -76,14 +76,20 @@ test.describe("the editor window's size", () => {
 		await typeLatex(page, "s=a+b+c+d");
 		await expect(page.locator(".mle-editor-modal .mle-calc-row")).toHaveCount(4);
 		const viewport = await page.evaluate(() => window.innerHeight);
-		await expect.poll(() => height(page)).toBeGreaterThan(480);
+		// Taller than the usual 480 px, or as tall as the screen allows on a low screen.
+		await expect.poll(() => height(page)).toBeGreaterThan(Math.min(480, viewport - 16 - 2));
 		expect(await height(page)).toBeLessThanOrEqual(viewport - 16 + 1);
-		// Everything shows without scrolling (the screen is tall enough here).
 		const body = await page.evaluate(() => {
 			const el = document.querySelector(".mle-editor-modal .mle-editor-body");
-			return { scroll: el.scrollHeight, client: el.clientHeight };
+			return { scroll: el.scrollHeight, client: el.clientHeight, overflow: getComputedStyle(el).overflowY };
 		});
-		expect(body.scroll).toBeLessThanOrEqual(body.client + 1);
+		if ((await height(page)) < viewport - 16 - 1) {
+			// Room to spare: everything shows without scrolling.
+			expect(body.scroll).toBeLessThanOrEqual(body.client + 1);
+		} else {
+			// As tall as the screen (a low screen, as in CI): the rest scrolls inside the window.
+			expect(["auto", "scroll"]).toContain(body.overflow);
+		}
 		await close(page);
 		// The height it grew to is not remembered for the next formula.
 		expect(await page.evaluate((id) => window.app.plugins.plugins[id].settings.windowHeight, "mathlive-enhanced")).toBe(480);
