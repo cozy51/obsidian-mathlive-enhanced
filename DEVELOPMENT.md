@@ -117,8 +117,10 @@ tests/
 - `main` に push されると、`.github/workflows/update-build.yml` が再ビルドします。`main.js` が古ければ自動でコミットします(Dependabot の更新をマージした後など)。
 - ビルドは同じ依存関係なら毎回同じ `main.js` を出力します(`npm ci` で `package-lock.json` どおりに入れてください)。
 
-## リリース
+## 版の更新と配布
+
+GitHub Releases は使いません(リポジトリ直下の 3 ファイルとの二重管理を避けるため)。配布物は `main` ブランチ直下の `main.js`・`manifest.json`・`styles.css` だけです。
 
 1. `manifest.json` の `version` と `versions.json` を更新します(`npm version <版>` で自動更新)。
 2. `CHANGELOG.md` を更新します。
-3. 版と同じ名前のタグ(例: `1.0.0`)を push すると、GitHub Actions(`.github/workflows/release.yml`)がビルド・検査し、`main.js`・`manifest.json`・`styles.css` と zip を添付したリリースを作成します。
+3. `main` にマージすると、直下の 3 ファイルがそのまま最新版になります。
