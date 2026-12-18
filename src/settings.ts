@@ -75,6 +75,7 @@ export interface PluginSettings {
 
 	// Calculation: what a formula with a calculation shows in the note, and how results are rounded.
 	calcDisplay: CalcDisplay;
+	calcAlign: "center" | "left";
 	calcRounding: RoundingMode;
 	calcSignificantDigits: number;
 	calcDecimalPlaces: number;
@@ -142,6 +143,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	showBuiltinTemplates: true,
 
 	calcDisplay: "full",
+	calcAlign: "center",
 	calcRounding: "significant",
 	calcSignificantDigits: 4,
 	calcDecimalPlaces: 2,
@@ -169,6 +171,7 @@ const LIMITS: Partial<Record<keyof PluginSettings, [number, number]>> = {
 
 const CHOICES: Partial<Record<keyof PluginSettings, readonly string[]>> = {
 	calcDisplay: ["formula", "result", "full"],
+	calcAlign: ["center", "left"],
 	calcRounding: ["significant", "decimals"],
 };
 

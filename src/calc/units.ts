@@ -412,7 +412,9 @@ export function unitText(value: Quantity): string {
 		return "";
 	}
 	const parts = partsOf(value);
-	if (untidy(parts)) {
+	// kg·m/s² is a force: shown in N (likewise pressures, moments and powers made of base units).
+	const fromBaseUnits = parts.some((part) => /^(?:m?g|kg|t)$/.test(part.name)) && ["force", "pressure", "moment", "power"].includes(dimensionKey(value) ?? "");
+	if (untidy(parts) || fromBaseUnits) {
 		const key = dimensionKey(value);
 		const preferred = key ? PREFERRED[key] : undefined;
 		if (preferred) {

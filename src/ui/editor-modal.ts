@@ -41,8 +41,9 @@ const BLOCKING_MATHLIVE_ERRORS = new Set([
 const HISTORY_LIMIT = 200;
 
 
-// The editor window's height when it opens with a remembered size, and the least it can be
-// dragged to (px).
+// The editor window's height follows what it shows (a calculation's variables make it taller), up
+// to the screen's height. A height the user dragged to is the least it opens with, never less than
+// MIN_WINDOW_HEIGHT; MIN_WINDOW_HEIGHT_DRAG is the least it can be dragged to (px).
 const MIN_WINDOW_HEIGHT = 480;
 const MIN_WINDOW_HEIGHT_DRAG = 300;
 
@@ -55,7 +56,6 @@ export class MathEditorModal extends Modal {
 	private bodyEl?: HTMLElement;
 	private keyboardEl?: HTMLElement;
 	private escapeScope?: Scope;
-	private resizeObserver?: ResizeObserver;
 	private maximized = false;
 	private maximizeButton?: HTMLElement;
 
@@ -124,8 +124,10 @@ export class MathEditorModal extends Modal {
 		const settings = this.host.settings;
 		if (settings.rememberWindowSize && settings.windowWidth > 0 && settings.windowHeight > 0) {
 			modalEl.style.width = `${Math.min(settings.windowWidth, window.innerWidth - 16)}px`;
-			// Never reopen shorter than the usual minimum: a window made small once stays usable.
-			modalEl.style.height = `${Math.min(Math.max(settings.windowHeight, MIN_WINDOW_HEIGHT), window.innerHeight - 16)}px`;
+			// The least height, not a fixed one: the window still grows with its content (a
+			// calculation's variable table). Never less than the usual minimum, never taller than the
+			// screen, even if the screen gets smaller while the window is open.
+			modalEl.style.minHeight = `min(${Math.max(settings.windowHeight, MIN_WINDOW_HEIGHT)}px, calc(100vh - 16px))`;
 		}
 		this.maximized = settings.rememberWindowSize && settings.windowMaximized;
 		modalEl.toggleClass("is-maximized", this.maximized);
@@ -174,14 +176,6 @@ export class MathEditorModal extends Modal {
 		this.focusWhenShown();
 		if (settings.showKeyboardOnOpen) {
 			window.setTimeout(() => window.mathVirtualKeyboard?.show(), 150);
-		}
-		if (settings.rememberWindowSize) {
-			this.resizeObserver = new ResizeObserver(() => {
-				// Read on close; observing only keeps the size up to date if the window is closed
-				// by Obsidian itself.
-				this.rememberSize();
-			});
-			this.resizeObserver.observe(modalEl);
 		}
 	}
 
@@ -340,20 +334,24 @@ export class MathEditorModal extends Modal {
 			const rect = modalEl.getBoundingClientRect();
 			const startX = event.clientX;
 			const startY = event.clientY;
+			const dragged: { width?: number; height?: number } = {};
 			// The window stays centred, so it grows by twice the distance dragged.
 			const move = (moveEvent: PointerEvent) => {
 				const height = Math.min(Math.max(rect.height + 2 * (moveEvent.clientY - startY), MIN_WINDOW_HEIGHT_DRAG), window.innerHeight - 16);
-				modalEl.style.height = `${Math.round(height)}px`;
+				// The least height: content that needs more still gets it.
+				modalEl.style.minHeight = `min(${Math.round(height)}px, calc(100vh - 16px))`;
+				dragged.height = height;
 				if (horizontal) {
 					const width = Math.min(Math.max(rect.width + 2 * (moveEvent.clientX - startX), 320), window.innerWidth - 16);
 					modalEl.style.width = `${Math.round(width)}px`;
+					dragged.width = width;
 				}
 			};
 			const end = () => {
 				handle.removeEventListener("pointermove", move);
 				handle.removeEventListener("pointerup", end);
 				handle.removeEventListener("pointercancel", end);
-				this.rememberSize();
+				this.rememberSize(dragged);
 			};
 			handle.addEventListener("pointermove", move);
 			handle.addEventListener("pointerup", end);
@@ -856,16 +854,23 @@ export class MathEditorModal extends Modal {
 		void this.host.saveSettings();
 	}
 
-	private rememberSize() {
-		if (!this.host.settings.rememberWindowSize || !this.modalEl.isConnected || this.maximized) {
+	// Only a size the user dragged to is remembered: the height the window grew to for one formula's
+	// content is not a size to open every formula with.
+	private rememberSize(dragged: { width?: number; height?: number }) {
+		const settings = this.host.settings;
+		if (!settings.rememberWindowSize) {
 			return;
 		}
-		const width = Math.round(this.modalEl.offsetWidth);
-		const height = Math.round(this.modalEl.offsetHeight);
-		if (width > 200 && height > 150) {
-			this.host.settings.windowWidth = width;
-			this.host.settings.windowHeight = height;
+		const width = Math.round(dragged.width ?? this.modalEl.offsetWidth);
+		if (width > 200) {
+			settings.windowWidth = width;
 		}
+		if (dragged.height !== undefined) {
+			settings.windowHeight = Math.round(dragged.height);
+		} else if (settings.windowHeight <= 0) {
+			settings.windowHeight = MIN_WINDOW_HEIGHT;
+		}
+		void this.host.saveSettings();
 	}
 
 	// ---------------------------------------------------------------- history
@@ -1032,9 +1037,7 @@ export class MathEditorModal extends Modal {
 	}
 
 	onClose() {
-		this.rememberSize();
 		void this.host.saveSettings();
-		this.resizeObserver?.disconnect();
 		for (const timer of [this.historyTimer, this.previewTimer, this.latexTimer, this.calcTimer]) {
 			if (timer !== null) {
 				window.clearTimeout(timer);

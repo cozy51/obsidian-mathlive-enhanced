@@ -28,13 +28,11 @@ Formulas are saved as standard `$...$` / `$$...$$` LaTeX in your notes, so they 
 
 See the [installation guide](docs/install.md) (Japanese).
 
-1. Download `main.js`, `manifest.json` and `styles.css` (or the zip) from [Releases](https://github.com/cozy51/obsidian-mathlive-enhanced/releases).
+The root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css` (no build needed; GitHub Releases are not used).
+
+1. Download [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js), [manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json) and [styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) (or use **Code → Download ZIP** and take those three files from the root of the extracted folder).
 2. Put them in `.obsidian/plugins/mathlive-enhanced/` in your vault.
 3. Enable **MathLive Enhanced** in **Settings → Community plugins**.
-
-Without building, you can also use **Code → Download ZIP**: the root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css`. Copy those three files into `.obsidian/plugins/mathlive-enhanced/`.
-
-Or add `cozy51/obsidian-mathlive-enhanced` with [BRAT](https://github.com/TfTHacker/obsidian42-brat).
 
 ## Use
 
@@ -58,7 +56,19 @@ A = 100 [mm^2]  // area
 ```
 ````
 
-The note shows **σ = 10 MPa**. Values calculated in a formula above (e.g. `A = b h`) are used by the formulas below it.
+In the note the formula itself calculates (Mathcad-style), shown once, with no frame or background:
+
+```
+F := 1000 N
+A := 100 mm²
+σ = F/A = 10 MPa
+```
+
+- Three displays: formula only, formula + result (`σ = F/A = 10 MPa` on one line), formula + variables + result (above).
+- Click a value to change it in place (Enter keeps it, Esc cancels); the formulas below recalculate at once.
+- Hover the formula for ✎ (edit the formula) and ⋯ (display, variable details, how results are shown) at its top right; on touch screens they stay, faint.
+- Errors and missing values are only a small icon and a quiet colour; click the icon for the explanation.
+- Centre or left alignment is a setting. Values calculated in a formula above (e.g. `A = b h`) are used by the formulas below it.
 
 - Single letters side by side multiply (`b h` = b×h). Subscripts are part of a name (`\sigma_t`, `P_{cr}`); longer names are written `\mathrm{Re}`.
 - Integrals, derivatives, matrices, sums and solving equations are not calculated (such formulas still display and edit, and say they can't be calculated).
@@ -79,7 +89,7 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (133, of which 72 for calculation) and UI tests (59, of which 7 for calculation) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (147, of which 86 for calculation) and UI tests (64, of which 11 for calculation) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 

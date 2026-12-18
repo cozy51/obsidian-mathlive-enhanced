@@ -270,6 +270,7 @@ body.mle-widgets-block .markdown-source-view.mod-cm6 .mle-widget {
 .modal.mle-editor-modal.is-maximized {
   width: calc(100vw - 32px) !important;
   height: calc(100vh - 32px) !important;
+  min-height: 0 !important;
   max-width: none;
 }
 
@@ -1340,77 +1341,250 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   color: var(--text-muted);
 }
 
-/* Calculation blocks in notes */
+/* Calculation blocks in notes: the formula itself, with its results and values, and nothing else
+   until it is needed. Transparent, no frame, Obsidian's own colours and icons. */
 
-.mle-calc-block {
-  container-type: inline-size;
-  margin: var(--size-4-1, 4px) 0 var(--size-4-3, 12px);
-  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m, 8px);
-  background: var(--background-primary);
+/* The note's formula just above a calculation is shown by the calculation instead (never twice);
+   is-linked says only blank lines stand between them.
+   Without the plugin this stylesheet is gone and both show as usual. */
+.markdown-preview-section > div:has(> .math-block):has(+ div > .mle-calc-block.is-linked),
+.cm-content > :is(.math-block.cm-embed-block, .mle-widget):has(+ .cm-lang-mle-calc .mle-calc-block.is-linked),
+.cm-content > :is(.math-block.cm-embed-block, .mle-widget):has(+ .cm-line:not(.mle-widget) + .cm-lang-mle-calc .mle-calc-block.is-linked),
+.cm-content > :is(.math-block.cm-embed-block, .mle-widget):has(+ .cm-line:not(.mle-widget) + .cm-line:not(.mle-widget) + .cm-lang-mle-calc .mle-calc-block.is-linked) {
+  display: none;
 }
 
-.mle-calc-toolbar {
+/* Live Preview draws code blocks in a box with an "edit" button: not for calculations. */
+.markdown-source-view.mod-cm6 .cm-content > .cm-preview-code-block.cm-lang-mle-calc,
+.markdown-source-view.mod-cm6 .cm-content > .cm-preview-code-block.cm-lang-mle-calc:hover {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cm-preview-code-block.cm-lang-mle-calc > .embed-actions {
+  display: none;
+}
+
+.cm-lang-mle-calc .mle-calc-sheet {
+  margin: 0;
+}
+
+.mle-calc-sheet {
+  position: relative;
+  margin: var(--p-spacing, 1rem) 0;
+  padding: 0 calc(var(--icon-size, 18px) * 2 + 16px);
+  background: transparent;
+  color: var(--text-normal);
+  line-height: var(--line-height-normal, 1.5);
+}
+
+.mle-calc-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75em;
+}
+
+.mle-calc-sheet[data-align="left"] .mle-calc-body {
+  align-items: flex-start;
+}
+
+.mle-calc-sheet[data-align="left"] {
+  padding-left: 0;
+}
+
+/* The pencil and "⋯": only while the pointer or the focus is on the calculation. They take no
+   room, so showing them moves nothing. */
+.mle-calc-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease-in-out;
+}
+
+.mle-calc-sheet:hover .mle-calc-actions,
+.mle-calc-sheet:focus-within .mle-calc-actions {
+  opacity: 1;
+}
+
+/* Touch screens have no hover: the icons stay, faint. */
+@media (hover: none) {
+  .mle-calc-actions {
+    opacity: 0.6;
+  }
+}
+
+.mle-calc-action {
+  padding: var(--size-2-1, 2px) var(--size-2-2, 4px);
+}
+
+.mle-calc-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  gap: 0.5em;
+  max-width: 100%;
+}
+
+.mle-calc-line {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--size-4-2, 8px);
-  margin-bottom: var(--size-4-2, 8px);
+  align-items: baseline;
+  justify-content: inherit;
+  column-gap: 0.28em;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.mle-calc-sheet .mle-calc-math mjx-container {
+  margin: 0 !important;
+}
+
+.mle-calc-placeholder {
   color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
+  font-family: var(--font-text);
 }
 
-.mle-calc-toolbar-title {
-  margin-right: auto;
-  font-weight: var(--font-semibold, 600);
+/* "x := 245": one line per value, ":=" in one column. */
+.mle-calc-defs {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  align-items: baseline;
+  column-gap: 0.3em;
+  row-gap: 0.35em;
+  max-width: 100%;
 }
 
-.mle-calc-display-switch button {
-  font-size: var(--font-ui-smaller);
+.mle-calc-def {
+  display: contents;
 }
 
-.mle-calc-block[data-display="formula"] {
-  padding: 2px var(--size-4-2, 8px);
-  border-style: dashed;
+.mle-calc-def-name {
+  grid-column: 1;
+  justify-self: end;
+}
+
+.mle-calc-def-op {
+  grid-column: 2;
+}
+
+.mle-calc-sheet .mle-calc-value {
+  grid-column: 3;
+  width: auto;
+  justify-self: start;
+  border-radius: var(--radius-s, 4px);
+  cursor: text;
+}
+
+.mle-calc-def > .mle-calc-flag {
+  grid-column: 4;
+}
+
+.mle-calc-sheet .mle-calc-value:hover,
+.mle-calc-sheet .mle-calc-value:focus-visible {
+  background: var(--background-modifier-hover);
+  outline: none;
+}
+
+/* Values from formulas above: shown for reference, muted. */
+.mle-calc-def.is-inherited > *,
+.mle-calc-def.is-forward > *,
+.mle-calc-def.is-constant > * {
+  color: var(--text-muted);
+}
+
+.mle-calc-sheet .mle-calc-value.is-empty .mle-calc-placeholder-unit {
+  margin-left: 0.3em;
+  color: var(--text-faint);
+}
+
+/* The boxes exist only while a value is being changed. */
+.mle-calc-sheet .mle-calc-value.is-editing {
+  display: inline-flex;
+  gap: 0.3em;
   background: transparent;
 }
 
-.mle-calc-block[data-display="formula"] .mle-calc-toolbar {
-  margin-bottom: 0;
-}
-
-.mle-calc-block[data-display="formula"] .mle-calc-panel {
-  display: none;
-}
-
-.mle-calc-block[data-display="result"] .mle-calc-heading,
-.mle-calc-block[data-display="result"] .mle-calc-result-extra {
-  display: none;
-}
-
-.mle-calc-block .mle-calc-table td.mle-calc-value,
-.mle-calc-block .mle-calc-table td.mle-calc-unit {
+.mle-calc-sheet .mle-calc-value input {
+  min-width: 2ch;
+  height: auto;
+  padding: 0 0.3em;
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-text);
+  font-size: inherit;
   font-variant-numeric: tabular-nums;
+  line-height: inherit;
 }
 
-/* Wide notes: variables beside the results. */
-@container (min-width: 760px) {
-  .mle-calc-block[data-display="full"] .mle-calc-panel {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-  }
+.mle-calc-sheet .mle-calc-value input.mle-calc-edit-value {
+  text-align: right;
+}
 
-  .mle-calc-block[data-display="full"] .mle-calc-template,
-  .mle-calc-block[data-display="full"] .mle-calc-message-box {
-    grid-column: 1 / -1;
-  }
+/* Only where something can't be calculated: a small muted icon, its words on click. */
+.mle-calc-flag {
+  align-self: center;
+  padding: 0 2px;
+  --icon-size: var(--icon-xs, 14px);
+}
 
-  .mle-calc-block[data-display="full"] .mle-calc-result-extra {
-    flex-basis: 100%;
-    justify-content: flex-start;
-  }
+.mle-calc-flag.is-pending {
+  color: var(--text-faint);
+}
+
+.mle-calc-flag.is-warning {
+  color: var(--text-warning, var(--color-orange));
+}
+
+.mle-calc-flag.is-error {
+  color: var(--text-error, var(--color-red));
+}
+
+.mle-calc-detail {
+  grid-column: 1 / -1;
+  max-width: 40em;
+  font-size: var(--font-ui-small);
+  white-space: pre-line;
+  text-align: start;
+  color: var(--text-muted);
+}
+
+.mle-calc-detail.is-error {
+  color: var(--text-error, var(--color-red));
+}
+
+.mle-calc-note {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+/* The details window (variables and results as a table). */
+.mle-calc-details-modal {
+  width: min(820px, calc(100vw - 16px));
+}
+
+.mle-calc-details-formula {
+  margin-bottom: var(--size-4-3, 12px);
+  text-align: center;
+}
+
+.mle-calc-details-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+  margin-top: var(--size-4-3, 12px);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
 }
 
 @media (max-width: 640px) {
@@ -1425,30 +1599,19 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   }
 }
 
-/* Printed (and exported to PDF) calculation sheets: values as text, no controls. */
+/* Printed (and exported to PDF) calculation sheets: the formulas and values, no controls. */
 @media print {
-  .mle-calc-toolbar,
-  .mle-calc-result-extra .mle-calc-input-result-unit {
+  .mle-calc-actions,
+  .mle-calc-flag {
     display: none;
   }
 
-  .mle-calc-block {
+  .mle-calc-sheet {
     break-inside: avoid;
-    border-color: #999;
-  }
-
-  .mle-calc-block[data-display="formula"] {
-    display: none;
-  }
-
-  .mle-calc-input {
-    border: none;
-    background: transparent;
-    box-shadow: none;
     padding: 0;
   }
 
-  .mle-calc-result.is-ok {
+  .mle-calc-sheet .mle-calc-value:hover {
     background: transparent;
   }
 }

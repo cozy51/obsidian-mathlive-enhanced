@@ -184,10 +184,10 @@ describe("templates", () => {
 		["mech.section-modulus-rect", "b = 20\nh = 30", { Z: "3000 mm^3" }],
 		["mech.torsion-stress", "T = 100000\nd = 20", { τ: "63.66 MPa" }],
 		["mech.deflection-cantilever", "P = 100\nL = 500\nE = 206000\nI = 45000", { δ_max: "0.4495 mm" }],
-		["mech.euler-buckling", "E = 206000\nI = 45000\nL = 1000\nK = 2", { P_cr: "22870 N" }],
+		["mech.euler-buckling", "E = 206000\nI = 45000\nL = 1000\nK = 2", { P_cr: "22873 N" }],
 		["mech.torque", "F = 100\nr = 50 [mm]", { T: "5 N·m" }],
 		["mech.coil-spring", "G = 78500\nd = 2\nD = 16\nN_a = 10", { k: "3.833 N/mm" }],
-		["mech.bearing-life", "C = 10000\nP = 1000\np = 3\nn = 1000", { L_10: "1000", L_10h: "16670 h" }],
+		["mech.bearing-life", "C = 10000\nP = 1000\np = 3\nn = 1000", { L_10: "1000", L_10h: "16667 h" }],
 		["mech.power", "T = 10\nn = 1500", { P: "1571 W" }],
 		["mech.angular-velocity", "n = 600\nr = 0.05\nd = 0.1", { ω: "62.83 rad/s", v: "3.142 m/s" }],
 		// A template in SI units with inputs in mm: its Pa would read 1×10^7, so MPa.

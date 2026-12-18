@@ -33,23 +33,11 @@ Obsidian で、Word の数式エディタのように**見たまま数式を作�
 
 詳しくは [インストールガイド](docs/install.md) を参照してください。
 
-### GitHub Releases から(手動)
+`main` ブランチの直下に、ビルド済みの `main.js`・`manifest.json`・`styles.css` を常に最新の状態で置いています(ビルド不要。GitHub Releases は使いません)。
 
-1. [Releases](https://github.com/cozy51/obsidian-mathlive-enhanced/releases) から最新版の `main.js`、`manifest.json`、`styles.css`(または `mathlive-enhanced-<版>.zip`)をダウンロードします。
+1. [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js)・[manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json)・[styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) をダウンロードします(**Code → Download ZIP** で展開したフォルダ直下の 3 ファイルでも同じです)。
 2. 保管庫の `.obsidian/plugins/mathlive-enhanced/` フォルダを作り、3 つのファイルを入れます。
 3. Obsidian の **設定 → コミュニティプラグイン** で「MathLive Enhanced」を有効にします。
-
-### リポジトリの ZIP から(ビルド不要)
-
-`main` ブランチの直下には、ビルド済みの `main.js`・`manifest.json`・`styles.css` を常に最新の状態で置いています。
-
-1. GitHub の **Code → Download ZIP** でダウンロードして展開します。
-2. 展開したフォルダ直下の `main.js`、`manifest.json`、`styles.css` の 3 つを、保管庫の `.obsidian/plugins/mathlive-enhanced/` に入れます。
-3. Obsidian で「MathLive Enhanced」を有効にします。
-
-### BRAT から
-
-[BRAT](https://github.com/TfTHacker/obsidian42-brat) で `cozy51/obsidian-mathlive-enhanced` を追加します。
 
 ## 使い方
 
@@ -75,7 +63,19 @@ A = 100 [mm^2]  // 断面積
 ```
 ````
 
-→ ノート上に **σ = 10 MPa** と表示されます。上の数式で計算した値(例: `A = b h`)は、下の数式でそのまま使えます。
+→ ノート上では、数式そのものが計算します(Mathcad 風)。数式は 1 回だけ表示され、枠や背景はありません。
+
+```
+F := 1000 N
+A := 100 mm²
+σ = F/A = 10 MPa
+```
+
+- 表示は「数式のみ / 数式＋結果(`σ = F/A = 10 MPa` の 1 行)/ 数式＋変数＋結果(上の例)」の 3 種類です。
+- 値をクリックするとその場で変更できます(Enter で確定、Esc で取り消し)。下の数式もすぐ再計算されます。
+- 数式にマウスを乗せると右上に ✎(数式を編集)と ⋯(表示の切り替え・変数の詳細設定・計算結果の表示設定)が出ます。タッチ操作では常に薄く表示されます。
+- エラーや未入力は、小さなアイコンと控えめな色だけで示します。アイコンをクリックすると説明が出ます。
+- 配置(中央揃え / 左寄せ)は設定で選べます。上の数式で計算した値(例: `A = b h`)は、下の数式でそのまま使えます。
 
 - 1 文字の変数は掛け算として読みます(`b h` = b×h)。添字は変数名の一部(`\sigma_t`、`P_{cr}`)、2 文字以上の名前は `\mathrm{Re}` と書きます。
 - 積分・微分・行列・総和・方程式の解法には対応していません(数式は表示・編集できますが、計算できないことを明示します)。
@@ -116,7 +116,7 @@ A = 100 [mm^2]  // 断面積
 
 ## 動作確認
 
-Linux 版 Obsidian 1.14.5 の実機上で自動 UI テスト(59 件、うち計算 7 件)とユニットテスト(133 件、うち計算 72 件)を実行し、すべて成功しています。Windows・macOS・モバイルでの実機確認は**未実施(未確認)**です。詳細は [テスト結果](docs/test-results.md) を参照してください。
+Linux 版 Obsidian 1.14.5 の実機上で自動 UI テスト(64 件、うち計算 11 件)とユニットテスト(147 件、うち計算 86 件)を実行し、すべて成功しています。Windows・macOS・モバイルでの実機確認は**未実施(未確認)**です。詳細は [テスト結果](docs/test-results.md) を参照してください。
 
 ## 開発
 

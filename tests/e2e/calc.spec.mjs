@@ -91,67 +91,152 @@ test.describe("calculation in the editor window", () => {
 	});
 });
 
+const line = (scope, key) => scope.locator(`.mle-calc-line[data-key="${key}"]`);
+const noteValue = (scope, name) => scope.locator(`.mle-calc-def[data-name="${name}"] .mle-calc-value`);
+
+async function chooseFromMenu(page, block, title) {
+	await block.hover();
+	await block.locator(".mle-calc-more").click();
+	await page.locator(".menu .menu-item-title", { hasText: title }).first().click();
+}
+
 test.describe("calculation blocks in the note", () => {
 	test.beforeEach(async ({ page, obsidian }) => {
 		await resetApp(page, obsidian.defaults, CALC_NOTE);
 	});
 
-	test("reading view shows results that use variables from formulas above", async ({ page }) => {
+	test("reading view shows each formula once, with its values and results in the formula's own place", async ({ page }) => {
 		await setMode(page, "preview");
 		const view = page.locator(".markdown-reading-view");
 		await expect(view.locator(".mle-calc-block")).toHaveCount(3);
-		await expect(result(view, "A")).toHaveAttribute("data-value", "100 mm^2");
-		await expect(result(view, "σ")).toHaveAttribute("data-value", "10 MPa");
-		await expect(result(view, "q")).toHaveClass(/is-error/);
-		await expect(result(view, "q")).not.toHaveAttribute("data-value", /.*/);
-		// The variable list says where an input comes from.
-		await expect(view.locator(".mle-calc-block").nth(1).locator(".mle-calc-row[data-name='A']")).toBeVisible();
+		await expect(line(view, "A")).toHaveAttribute("data-value", "100 mm^2");
+		await expect(line(view, "σ")).toHaveAttribute("data-value", "10 MPa");
+		await expect(line(view, "q")).toHaveClass(/is-error/);
+		await expect(line(view, "q")).not.toHaveAttribute("data-value", /.*/);
+		// The note's own copy of the formula is hidden: it is shown once, by the calculation.
+		for (const math of await view.locator(".math-block").all()) {
+			await expect(math).toBeHidden();
+		}
+		// "b := 10 mm" and "A = 100 mm²" (from above) as math, not as a table.
+		await expect(noteValue(view.locator(".mle-calc-block").first(), "b")).toBeVisible();
+		await expect(view.locator(".mle-calc-block").nth(1).locator(".mle-calc-def[data-name='A'].is-inherited")).toHaveCount(1);
+		await expect(view.locator(".mle-calc-block table, .mle-calc-block input")).toHaveCount(0);
+		// Problems are a small icon, their words under the line on click.
+		const flag = line(view, "q").locator(".mle-calc-flag");
+		await expect(flag).toBeVisible();
+		await flag.click();
+		await expect(view.locator(".mle-calc-detail").first()).toBeVisible();
 	});
 
-	test("changing a value in the note recalculates the formulas below and saves only the input", async ({ page }) => {
+	test("the pencil and the menu appear only on hover, without moving anything", async ({ page }) => {
+		await setMode(page, "preview");
+		const view = page.locator(".markdown-reading-view");
+		const block = view.locator(".mle-calc-block").first();
+		const actions = block.locator(".mle-calc-actions");
+		await view.locator("h1").hover();
+		await expect(actions).toHaveCSS("opacity", "0");
+		// Measured once the math has been drawn.
+		await expect(block.locator("mjx-container").first()).toBeVisible();
+		let before = null;
+		await expect.poll(async () => {
+			const box = await block.boundingBox();
+			const same = JSON.stringify(box) === JSON.stringify(before);
+			before = box;
+			return same;
+		}).toBe(true);
+		await block.hover();
+		await expect(actions).toHaveCSS("opacity", "1");
+		expect(await block.boundingBox()).toEqual(before);
+		// No background or frame of its own.
+		await expect(block).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(block).toHaveCSS("border-top-width", "0px");
+	});
+
+	test("a value clicked in the note is changed in place, recalculates the formulas below and saves only the input", async ({ page }) => {
 		await setMode(page, "preview");
 		const view = page.locator(".markdown-reading-view");
 		const first = view.locator(".mle-calc-block").first();
-		await valueInput(first, "b").fill("20");
-		// Written on Enter (or when the box loses focus), not on every key.
-		await valueInput(first, "b").press("Enter");
+		await noteValue(first, "b").click();
+		const box = first.locator(".mle-calc-edit-value");
+		await expect(box).toBeFocused();
+		await box.fill("20");
+		await box.press("Enter");
 		await expect.poll(() => fileText(page)).toContain("b = 20 [mm]");
-		await expect(result(view, "σ")).toHaveAttribute("data-value", "5 MPa");
+		await expect(line(view, "σ")).toHaveAttribute("data-value", "5 MPa");
+		await expect(first.locator(".mle-calc-edit-value")).toHaveCount(0);
 		const text = await fileText(page);
 		// Results are never written into the note.
 		expect(text).not.toContain("5 MPa");
 		expect(text).toContain("$$\n\\sigma=\\frac{F}{A}\n$$");
 	});
 
-	test("the display switch is saved in the block", async ({ page }) => {
+	test("Esc leaves the value as it was", async ({ page }) => {
 		await setMode(page, "preview");
 		const view = page.locator(".markdown-reading-view");
-		const block = view.locator(".mle-calc-block").nth(1);
-		await block.locator(".mle-calc-display-switch button[data-value='result']").click();
-		await expect.poll(() => fileText(page)).toContain("@display: result");
-		await expect(view.locator(".mle-calc-block").nth(1)).toHaveAttribute("data-display", "result");
+		const first = view.locator(".mle-calc-block").first();
+		await noteValue(first, "h").click();
+		await first.locator(".mle-calc-edit-value").fill("99");
+		await first.locator(".mle-calc-edit-value").press("Escape");
+		await expect(first.locator(".mle-calc-edit-value")).toHaveCount(0);
+		expect(await fileText(page)).toBe(CALC_NOTE);
 	});
 
-	test("Live Preview shows the blocks too, and the default display comes from the settings", async ({ page }) => {
-		await setSettings(page, { calcDisplay: "formula" });
+	test("the display chosen in the ⋯ menu is saved in the block", async ({ page }) => {
+		await setMode(page, "preview");
+		const view = page.locator(".markdown-reading-view");
+		await chooseFromMenu(page, view.locator(".mle-calc-block").nth(1), /^(Formula \+ result|数式＋結果)$/);
+		await expect.poll(() => fileText(page)).toContain("@display: result");
+		const block = view.locator(".mle-calc-block").nth(1);
+		await expect(block).toHaveAttribute("data-display", "result");
+		await expect(block.locator(".mle-calc-defs")).toHaveCount(0);
+		await chooseFromMenu(page, block, /^(Formula|数式のみ)$/);
+		await expect.poll(() => fileText(page)).toContain("@display: formula");
+		await expect(view.locator(".mle-calc-block").nth(1).locator(".mle-calc-result-value")).toHaveCount(0);
+	});
+
+	test("the ⋯ menu opens the details of the variables", async ({ page }) => {
+		await setMode(page, "preview");
+		const view = page.locator(".markdown-reading-view");
+		await chooseFromMenu(page, view.locator(".mle-calc-block").nth(1), /^(Variable details|変数の詳細設定)/);
+		const modal = page.locator(".mle-calc-details-modal");
+		await expect(modal).toBeVisible();
+		await expect(modal.locator(".mle-calc-row[data-name='F'] input[data-field='description']")).toHaveValue("荷重");
+		await page.keyboard.press("Escape");
+		await expect(modal).toHaveCount(0);
+	});
+
+	test("Live Preview shows the formula once too, and the alignment and default display come from the settings", async ({ page }) => {
+		await setSettings(page, { calcDisplay: "formula", calcAlign: "left" });
 		await setMode(page, "source", false);
 		await placeCursor(page, "# Calc", 0);
 		const blocks = page.locator(".cm-content .mle-calc-block");
 		await expect(blocks).toHaveCount(3);
 		await expect(blocks.first()).toHaveAttribute("data-display", "formula");
+		await expect(blocks.first()).toHaveAttribute("data-align", "left");
+		await expect(page.locator(".cm-content > .math-block, .cm-content > .mle-widget").first()).toBeHidden();
 	});
 
-	test("without the plugin the block is a plain code block and the note is unchanged", async ({ page }) => {
+	test("without the plugin the block is a plain code block, the formula shows as usual and the note is unchanged", async ({ page }) => {
 		await page.evaluate((id) => window.app.plugins.disablePlugin(id), PLUGIN_ID);
 		try {
 			await setMode(page, "preview");
 			const view = page.locator(".markdown-reading-view");
 			await expect(view.locator(".mle-calc-block")).toHaveCount(0);
 			await expect(view.locator("pre code").first()).toContainText("b = 10 [mm]");
+			await expect(view.locator(".math-block").first()).toBeVisible();
 			expect(await fileText(page)).toBe(CALC_NOTE);
 		} finally {
 			await page.evaluate((id) => window.app.plugins.enablePlugin(id), PLUGIN_ID);
 			await expect.poll(() => page.evaluate((id) => Boolean(window.app.plugins.plugins[id]?._loaded), PLUGIN_ID)).toBe(true);
 		}
+	});
+});
+
+test.describe("what is calculated is what is shown", () => {
+	test("x^2+5x+3 with x = 245 shows 61253", async ({ page, obsidian }) => {
+		await resetApp(page, obsidian.defaults, ["$$", "x^2+5x+3", "$$", "", "```mle-calc", "x = 245", "```", ""].join("\n"));
+		await setMode(page, "preview");
+		const view = page.locator(".markdown-reading-view");
+		await expect(view.locator(".mle-calc-result-value")).toContainText("61253");
 	});
 });

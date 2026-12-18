@@ -1,15 +1,16 @@
-// Calculation blocks in notes: each ```mle-calc block is drawn as its formula's variables and results,
-// in the reading view and in Live Preview. All blocks of a note are calculated together (results
+// Calculation blocks in notes: each ```mle-calc block is drawn as its formula with its results (and
+// in the full view its values), in place of the formula, in the reading view and in Live Preview
+// (the stylesheet hides the formula just above the block). All blocks of a note are calculated together (results
 // of one formula are used by the formulas below), and every block of a note is drawn again when the
 // note changes, so changing a value updates every result that depends on it.
 
-import { type App, type MarkdownPostProcessorContext, MarkdownRenderChild, MarkdownView, setIcon, setTooltip, TFile } from "obsidian";
-import { t } from "../i18n";
+import { type App, type MarkdownPostProcessorContext, MarkdownRenderChild, MarkdownView, Menu, TFile } from "obsidian";
+import { type MessageKey, t } from "../i18n";
 import { type CalcDisplay, parseCalcBlock, serializeCalcBlock } from "./calc-block";
 import type { NumberFormat } from "./format";
 import { type CalcBlockRange, evaluateNoteText, findCalcBlocks, type VariableHint } from "./note-model";
-import { CalcPanel } from "../ui/calc-panel";
-import { segmented } from "../ui/common";
+import { CalcDetailsModal, type CalcDetailsView } from "../ui/calc-details-modal";
+import { CalcSheet } from "../ui/calc-sheet";
 import type { FormulaTemplate } from "../templates/store";
 import type { PluginSettings } from "../settings";
 
@@ -21,6 +22,8 @@ export interface CalcRendererHost {
 	calcHints(latex: string, id?: string): Map<string, VariableHint> | null;
 	// Opens the editor window on the formula a calculation block belongs to.
 	editCalcFormula(path: string, block: CalcBlockRange): void;
+	// Opens the plugin's settings (digits and rounding of results).
+	openCalcSettings(): void;
 }
 
 // The block with this content nearest to the expected place, or the one at that place.
@@ -182,10 +185,10 @@ export class CalcBlockRenderer {
 class CalcBlockChild extends MarkdownRenderChild {
 	ordinal = 0;
 	initialText: string | null = null;
-	private panel: CalcPanel | null = null;
-	private toolbar: HTMLElement | null = null;
-	private displaySwitch: { set(value: CalcDisplay): void } | null = null;
+	private sheet: CalcSheet | null = null;
+	private details: CalcDetailsModal | null = null;
 	private block: CalcBlockRange | null = null;
+	private lastView: CalcDetailsView | null = null;
 
 	constructor(
 		containerEl: HTMLElement,
@@ -200,24 +203,18 @@ class CalcBlockChild extends MarkdownRenderChild {
 		this.renderer.register(this);
 		const el = this.containerEl;
 		el.addClass("mle-calc-block");
-		// Clicks on the panel's fields stay in the panel (in Live Preview they would otherwise
-		// open the block's source).
-		this.registerDomEvent(el, "mousedown", (event) => {
-			if ((event.target as HTMLElement).closest("input, button, select, summary, .mle-calc-toolbar")) {
+		// Clicks stay in the calculation: in Live Preview they would otherwise open the block's
+		// source in place of the formula.
+		for (const type of ["mousedown", "click"] as const) {
+			this.registerDomEvent(el, type, (event) => {
 				event.stopPropagation();
-			}
-		});
-		this.registerDomEvent(el, "click", (event) => {
-			if ((event.target as HTMLElement).closest("input, button, select, summary, .mle-calc-toolbar")) {
-				event.stopPropagation();
-			}
-		});
-		this.buildToolbar();
-		this.panel = new CalcPanel(el, {
-			editable: true,
-			live: false,
-			onChange: (name, field, value) => void this.change(name, field, value),
+			});
+		}
+		this.sheet = new CalcSheet(el, {
 			format: () => this.renderer.rendererHost.numberFormat(),
+			onValue: (name, value, unit) => void this.changeMany(name, { value, unit }),
+			onEdit: () => this.edit(),
+			onMenu: (anchor, event) => this.menu(anchor, event),
 		});
 		if (this.initialText !== null) {
 			this.render(this.initialText);
@@ -233,6 +230,7 @@ class CalcBlockChild extends MarkdownRenderChild {
 
 	onunload() {
 		this.renderer.unregister(this);
+		this.details?.close();
 	}
 
 	private data() {
@@ -243,34 +241,60 @@ class CalcBlockChild extends MarkdownRenderChild {
 		return this.data().display ?? this.renderer.settings.calcDisplay;
 	}
 
-	private buildToolbar() {
-		const bar = this.containerEl.createDiv({ cls: "mle-calc-toolbar" });
-		bar.createSpan({ cls: "mle-calc-toolbar-title", text: t("calc.title") });
-		this.displaySwitch = segmented<CalcDisplay>(
-			bar,
-			[
-				{ value: "formula", label: t("calc.display.formula") },
-				{ value: "result", label: t("calc.display.result") },
-				{ value: "full", label: t("calc.display.full") },
-			],
-			this.display(),
-			(value) => void this.setDisplay(value),
-			"mle-calc-display-switch"
+	private edit() {
+		if (this.block) {
+			this.renderer.rendererHost.editCalcFormula(this.path, this.block);
+		}
+	}
+
+	private menu(anchor: HTMLElement, event?: MouseEvent) {
+		const menu = new Menu();
+		const current = this.display();
+		const modes: [CalcDisplay, MessageKey][] = [
+			["formula", "calc.display.formula"],
+			["result", "calc.display.result"],
+			["full", "calc.display.full"],
+		];
+		for (const [mode, label] of modes) {
+			menu.addItem((item) =>
+				item
+					.setTitle(t(label))
+					.setChecked(mode === current)
+					.onClick(() => void this.setDisplay(mode))
+			);
+		}
+		menu.addSeparator();
+		menu.addItem((item) => item.setTitle(t("calc.menu.variables")).setIcon("list").onClick(() => this.openDetails("variables")));
+		menu.addItem((item) => item.setTitle(t("calc.menu.results")).setIcon("sliders-horizontal").onClick(() => this.openDetails("results")));
+		menu.addItem((item) => item.setTitle(t("calc.edit")).setIcon("pencil").onClick(() => this.edit()));
+		if (event && event.detail > 0) {
+			menu.showAtMouseEvent(event);
+		} else {
+			const rect = anchor.getBoundingClientRect();
+			menu.showAtPosition({ x: rect.left, y: rect.bottom });
+		}
+	}
+
+	private openDetails(section: "variables" | "results") {
+		this.details?.close();
+		const view = this.lastView ?? { result: null, latex: "", data: this.data(), numberOf: (index: number) => index + 1 };
+		this.details = new CalcDetailsModal(
+			this.renderer.rendererHost.app,
+			{
+				format: () => this.renderer.rendererHost.numberFormat(),
+				onChange: (name, field, value) => void this.changeMany(name, { [field]: value }),
+				openSettings: () => this.renderer.rendererHost.openCalcSettings(),
+				onClose: () => (this.details = null),
+			},
+			view,
+			section
 		);
-		const edit = bar.createEl("button", { cls: "clickable-icon mle-calc-edit", attr: { type: "button", "aria-label": t("calc.edit") } });
-		setIcon(edit, "pencil");
-		setTooltip(edit, t("calc.edit"));
-		edit.addEventListener("click", () => {
-			if (this.block) {
-				this.renderer.rendererHost.editCalcFormula(this.path, this.block);
-			}
-		});
-		this.toolbar = bar;
+		this.details.open();
 	}
 
 	render(text: string) {
-		const panel = this.panel;
-		if (!panel) {
+		const sheet = this.sheet;
+		if (!sheet) {
 			return;
 		}
 		const blocks = findCalcBlocks(text);
@@ -281,28 +305,34 @@ class CalcBlockChild extends MarkdownRenderChild {
 			this.source = found.block.content;
 		}
 		const display = this.display();
-		this.displaySwitch?.set(display);
-		this.containerEl.dataset.display = display;
+		const align = this.renderer.settings.calcAlign;
 		const host = this.renderer.rendererHost;
 		const { units, results } = evaluateNoteText(text, { hints: (latex, id) => host.calcHints(latex, id) });
 		const index = found ? units.findIndex((unit) => unit.block.from === found.block.from) : -1;
+		const data = this.data();
+		const numberOf = (unit: number) => unit + 1;
+		// Linked to the formula just above: the stylesheet hides that formula, shown here instead.
+		this.containerEl.toggleClass("is-linked", index >= 0);
 		if (index < 0) {
-			panel.update({ result: null, display: "full", message: t("calc.noFormula") });
+			sheet.update({ result: null, latex: "", data, display, align, numberOf, message: t("calc.noFormula") });
 			return;
 		}
 		const unit = units[index];
-		const data = this.data();
-		panel.update({ result: results[index], display, template: host.calcTemplate(unit.math.latex, data.template) });
+		sheet.update({ result: results[index], latex: unit.math.latex, data, display, align, numberOf });
+		this.lastView = { result: results[index], latex: unit.math.latex, data, template: host.calcTemplate(unit.math.latex, data.template), numberOf };
+		this.details?.update(this.lastView);
 	}
 
-	private async change(name: string, field: "value" | "unit" | "description", value: string) {
+	private async changeMany(name: string, fields: Partial<Record<"value" | "unit" | "description", string>>) {
 		const data = this.data();
 		let variable = data.variables.find((each) => each.name === name);
 		if (!variable) {
 			variable = { name, value: "", unit: "", description: "" };
 			data.variables.push(variable);
 		}
-		variable[field] = value.trim();
+		for (const [field, value] of Object.entries(fields) as ["value" | "unit" | "description", string][]) {
+			variable[field] = value.trim();
+		}
 		await this.write(serializeCalcBlock(data));
 	}
 

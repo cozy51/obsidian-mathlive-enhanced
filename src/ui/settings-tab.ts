@@ -263,6 +263,16 @@ export class MathLiveEnhancedSettingTab extends PluginSettingTab {
 			() => this.plugin.settings.calcDisplay,
 			(value) => (this.plugin.settings.calcDisplay = value)
 		);
+		this.dropdown<PluginSettings["calcAlign"]>(
+			"settings.calcAlign",
+			"settings.calcAlignDesc",
+			[
+				["center", "settings.calcAlignCenter"],
+				["left", "settings.calcAlignLeft"],
+			],
+			() => this.plugin.settings.calcAlign,
+			(value) => (this.plugin.settings.calcAlign = value)
+		);
 		this.dropdown<PluginSettings["calcRounding"]>(
 			"settings.calcRounding",
 			"settings.calcRoundingDesc",
