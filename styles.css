@@ -18,6 +18,10 @@
   --contains-highlight-background-color: var(--background-modifier-hover);
   --smart-fence-color: var(--text-faint);
   --placeholder-color: var(--text-faint);
+  /* Obsidian makes the whole app unselectable (body { user-select: none }), and a math field that
+     inherits that ignores the mouse: no caret where you click, no drag to select. */
+  -webkit-user-select: text;
+  user-select: text;
   color: var(--text-normal);
   background: transparent;
 }

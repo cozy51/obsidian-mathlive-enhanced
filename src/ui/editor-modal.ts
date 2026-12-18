@@ -173,7 +173,7 @@ export class MathEditorModal extends Modal {
 		this.recordHistory(true);
 		this.updatePreview();
 		this.applyCalcMode();
-		this.focusWhenShown();
+		this.focusWhenShown(true);
 		if (settings.showKeyboardOnOpen) {
 			window.setTimeout(() => window.mathVirtualKeyboard?.show(), 150);
 		}
@@ -1059,14 +1059,22 @@ export class MathEditorModal extends Modal {
 	}
 
 	// Obsidian focuses the window's first button as it opens, and MathLive can't take focus until
-	// the window has finished appearing, so keep focusing the formula until it sticks.
-	private focusWhenShown() {
+	// the window has finished appearing, so keep focusing the formula until it sticks. On opening,
+	// the caret goes to the end: MathLive selects everything as it takes focus, and the first key
+	// typed would replace the whole formula.
+	private focusWhenShown(caretAtEnd = false) {
 		const win = this.contentEl.win;
 		const doc = this.contentEl.doc;
 		const deadline = Date.now() + 1000;
 		const tryFocus = () => {
 			const target = this.view === "latex" ? this.latexInput : this.mfe;
-			if (!target?.isConnected || doc.activeElement === target) {
+			if (!target?.isConnected) {
+				return;
+			}
+			if (doc.activeElement === target) {
+				if (caretAtEnd && target === this.mfe && this.mfe) {
+					this.mfe.position = this.mfe.lastOffset;
+				}
 				return;
 			}
 			const active = doc.activeElement;
@@ -1074,7 +1082,8 @@ export class MathEditorModal extends Modal {
 				return;
 			}
 			target.focus();
-			if (Date.now() < deadline) {
+			// Once more after it took the focus, to put the caret at the end.
+			if (Date.now() < deadline || doc.activeElement === target) {
 				win.requestAnimationFrame(tryFocus);
 			}
 		};
