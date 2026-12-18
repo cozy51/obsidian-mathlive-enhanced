@@ -125,8 +125,9 @@ export class MathEditorModal extends Modal {
 		if (settings.rememberWindowSize && settings.windowWidth > 0 && settings.windowHeight > 0) {
 			modalEl.style.width = `${Math.min(settings.windowWidth, window.innerWidth - 16)}px`;
 			// The least height, not a fixed one: the window still grows with its content (a
-			// calculation's variable table). Never less than the usual minimum.
-			modalEl.style.minHeight = `${Math.min(Math.max(settings.windowHeight, MIN_WINDOW_HEIGHT), window.innerHeight - 16)}px`;
+			// calculation's variable table). Never less than the usual minimum, never taller than the
+			// screen, even if the screen gets smaller while the window is open.
+			modalEl.style.minHeight = `min(${Math.max(settings.windowHeight, MIN_WINDOW_HEIGHT)}px, calc(100vh - 16px))`;
 		}
 		this.maximized = settings.rememberWindowSize && settings.windowMaximized;
 		modalEl.toggleClass("is-maximized", this.maximized);
@@ -338,7 +339,7 @@ export class MathEditorModal extends Modal {
 			const move = (moveEvent: PointerEvent) => {
 				const height = Math.min(Math.max(rect.height + 2 * (moveEvent.clientY - startY), MIN_WINDOW_HEIGHT_DRAG), window.innerHeight - 16);
 				// The least height: content that needs more still gets it.
-				modalEl.style.minHeight = `${Math.round(height)}px`;
+				modalEl.style.minHeight = `min(${Math.round(height)}px, calc(100vh - 16px))`;
 				dragged.height = height;
 				if (horizontal) {
 					const width = Math.min(Math.max(rect.width + 2 * (moveEvent.clientX - startX), 320), window.innerWidth - 16);
