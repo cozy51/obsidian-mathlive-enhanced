@@ -41,7 +41,10 @@ export function formatNumber(value: number, format: NumberFormat = DEFAULT_NUMBE
 		return { text: `${m}×10^${e}`, latex: `${m}\\times10^{${e}}` };
 	};
 	if (format.mode === "significant") {
-		const significant = Math.max(1, digits);
+		// Digits before the decimal point are never rounded away: 61253 stays 61253 with 4
+		// significant digits (not 61250, which would read as a different value). Only values
+		// written with a power of ten (10^6 and more) are cut to the significant digits.
+		const significant = exponent >= 0 && exponent < 6 ? Math.max(1, digits, exponent + 1) : Math.max(1, digits);
 		const rounded = Number(value.toPrecision(significant));
 		const roundedExponent = rounded === 0 ? exponent : Math.floor(Math.log10(Math.abs(rounded)));
 		if (roundedExponent >= 6 || roundedExponent < -4) {

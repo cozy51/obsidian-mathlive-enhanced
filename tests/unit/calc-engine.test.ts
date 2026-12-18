@@ -356,6 +356,32 @@ describe("calculating a note", () => {
 
 // ---------------------------------------------------------------- display
 
+describe("regressions: what is calculated is what is shown", () => {
+	const cases: [string, string, string][] = [
+		["x^2+5x+3", "x = 245", "61253"],
+		["x^2+5x+3=", "x = 245", "61253"],
+		["y=x^2+5x+3", "x = 245", "61253"],
+		["1+2\\times3-4", "", "3"],
+		["\\frac{7}{2}+0.25", "", "3.75"],
+		["2^{10}", "", "1024"],
+		["\\sqrt{2}", "", "1.414"],
+		["\\sqrt[3]{27}+a", "a = 1", "4"],
+		["(a+b)(a-b)", "a = 7\nb = 3", "40"],
+		["\\frac{a+b}{c}", "a = 1000\nb = 2345\nc = 1", "3345"],
+		["-x^2", "x = 3", "-9"],
+		["F\\,L", "F = 1500 [N]\nL = 250 [mm]", "375000 N·mm"],
+		["\\sigma=\\frac{F}{A}", "F = 1500 [N]\nA = 250 [mm^2]\nσ [MPa]", "6 MPa"],
+		["m\\,g", "m = 12345 [kg]\ng = 9.80665 [m/s^2]", "121063 N"],
+	];
+	for (const [latex, block, expected] of cases) {
+		it(`${latex} with ${block.replace(/\n/g, ", ") || "no values"} → ${expected}`, () => {
+			const results = calc([[latex, block]]);
+			const values = Object.values(shown(results));
+			expect(values[values.length - 1]).toBe(expected);
+		});
+	}
+});
+
 describe("formatting", () => {
 	it("uses a suggested (template) unit only when the number reads well", () => {
 		const multiply = (unit: Quantity, by: number) => math.multiply(unit, by) as unknown as Quantity;
@@ -373,7 +399,10 @@ describe("formatting", () => {
 		expect(formatNumber(10).text).toBe("10");
 		expect(formatNumber(100.00000000000001).text).toBe("100");
 		expect(formatNumber(0.1011274).text).toBe("0.1011");
-		expect(formatNumber(12345.678).text).toBe("12350");
+		// Integer digits are never rounded away (61253, not 61250).
+		expect(formatNumber(12345.678).text).toBe("12346");
+		expect(formatNumber(61253).text).toBe("61253");
+		expect(formatNumber(999999.4).text).toBe("999999");
 		expect(formatNumber(1234567).text).toBe("1.235×10^6");
 		expect(formatNumber(1234567).latex).toBe("1.235\\times10^{6}");
 		expect(formatNumber(0.0000123).text).toBe("1.23×10^-5");

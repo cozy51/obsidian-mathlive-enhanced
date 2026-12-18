@@ -614,6 +614,13 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 			: { mode: "significant", digits: settings.calcSignificantDigits };
 	}
 
+	// The plugin's settings, for the digits and rounding of results.
+	openCalcSettings() {
+		const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+		setting?.open();
+		setting?.openTabById(this.manifest.id);
+	}
+
 	// Opens the editor window on the formula a calculation block in a note belongs to.
 	editCalcFormula(path: string, block: CalcBlockRange) {
 		let view: MarkdownView | null = null;
