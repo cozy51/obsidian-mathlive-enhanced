@@ -270,6 +270,7 @@ body.mle-widgets-block .markdown-source-view.mod-cm6 .mle-widget {
 .modal.mle-editor-modal.is-maximized {
   width: calc(100vw - 32px) !important;
   height: calc(100vh - 32px) !important;
+  min-height: 0 !important;
   max-width: none;
 }
 

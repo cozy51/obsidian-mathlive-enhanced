@@ -1,5 +1,5 @@
 // The editor window's size: tall enough by default, a button to enlarge it and handles to drag it.
-import { editorModal, expect, placeCursor, runCommand, setSettings, test, cancelButton } from "./fixtures.mjs";
+import { editorModal, expect, placeCursor, runCommand, setSettings, test, cancelButton, typeLatex } from "./fixtures.mjs";
 
 const height = (page) => page.evaluate(() => document.querySelector(".modal.mle-editor-modal").getBoundingClientRect().height);
 const fieldHeight = (page) => page.evaluate(() => document.querySelector("#mle-editor-field").getBoundingClientRect().height);
@@ -66,5 +66,26 @@ test.describe("the editor window's size", () => {
 		const after = await page.evaluate(() => document.querySelector(".modal.mle-editor-modal").getBoundingClientRect().width);
 		expect(after).toBeLessThan(width - 60);
 		await close(page);
+	});
+
+	test("grows with a calculation's variables instead of scrolling, up to the screen's height", async ({ page }) => {
+		await setSettings(page, { editorView: "both", windowWidth: 760, windowHeight: 480, windowMaximized: false });
+		await placeCursor(page, "Plain paragraph", 0);
+		await runCommand(page, "insert-calc");
+		await expect(editorModal(page)).toBeVisible();
+		await typeLatex(page, "s=a+b+c+d");
+		await expect(page.locator(".mle-editor-modal .mle-calc-row")).toHaveCount(4);
+		const viewport = await page.evaluate(() => window.innerHeight);
+		await expect.poll(() => height(page)).toBeGreaterThan(480);
+		expect(await height(page)).toBeLessThanOrEqual(viewport - 16 + 1);
+		// Everything shows without scrolling (the screen is tall enough here).
+		const body = await page.evaluate(() => {
+			const el = document.querySelector(".mle-editor-modal .mle-editor-body");
+			return { scroll: el.scrollHeight, client: el.clientHeight };
+		});
+		expect(body.scroll).toBeLessThanOrEqual(body.client + 1);
+		await close(page);
+		// The height it grew to is not remembered for the next formula.
+		expect(await page.evaluate((id) => window.app.plugins.plugins[id].settings.windowHeight, "mathlive-enhanced")).toBe(480);
 	});
 });
