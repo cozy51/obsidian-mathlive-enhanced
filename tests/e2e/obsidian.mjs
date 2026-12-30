@@ -131,11 +131,23 @@ export async function launchObsidian(options = {}) {
 		// A fresh vault with community plugins asks whether to trust it.
 		await page.getByRole("button", { name: /Trust author and enable plugins|信頼/ }).click({ timeout: 30_000 });
 		await waitFor(() => page.evaluate((id) => Boolean(window.app?.plugins?.plugins?.[id]), PLUGIN_ID), 30_000, "The plugin did not load.");
-		await page.evaluate(() => {
-			window.app.setting?.close();
-			document.querySelectorAll(".modal-close-button").forEach((button) => button.click());
-			return true;
-		});
+		// Trusting the vault opens the settings a moment later, in a window of their own (or as a modal
+		// in older versions). Closing them before they are there does nothing, and the plugin's
+		// windows would then open over there: wait until they have opened, then until they are gone.
+		const settingsOpen = () => page.evaluate(() => window.activeDocument !== document || Boolean(document.querySelector(".modal.mod-settings")));
+		await waitFor(settingsOpen, 30_000, "Obsidian's settings did not open after trusting the vault.");
+		await waitFor(
+			async () => {
+				await page.evaluate(() => {
+					window.app.setting?.close();
+					document.querySelectorAll(".modal-close-button").forEach((button) => button.click());
+					return true;
+				});
+				return context.pages().length === 1 && !(await settingsOpen()) && (await page.locator(".modal-container").count()) === 0;
+			},
+			30_000,
+			"Obsidian's settings did not close."
+		);
 		return { browser, context, page, vault, close };
 	} catch (error) {
 		await close();
