@@ -542,6 +542,62 @@ animation:
   variable: F`,
 	},
 	{
+		id: "rod",
+		category: "engineering",
+		yaml: `title: {{丸棒の引張応力と許容応力|Tensile stress in a round bar}}
+description: {{規格の直径から選び、引張応力が許容応力の線より下になる太さを探す|Choose a standard diameter that keeps the stress below the allowed one}}
+formula: sigma = F*1000/(pi/4*d^2)
+label: {{引張応力|Tensile stress}}
+unit: MPa
+
+variables:
+  d:
+    label: {{直径|Diameter}}
+    min: 10
+    max: 36
+    default: 20
+    unit: mm
+    presets: [10, 12, 16, 20, 24, 30, 36]
+    presetOnly: true
+  F:
+    label: {{引張荷重|Load}}
+    min: 1
+    max: 200
+    default: 40
+    step: 1
+    unit: kN
+  sigma_y:
+    label: {{降伏点|Yield stress}}
+    min: 100
+    max: 1000
+    default: 235
+    step: 5
+    unit: MPa
+  S:
+    label: {{安全率|Safety factor}}
+    min: 1
+    max: 5
+    default: 1.5
+    step: 0.1
+
+limits:
+  - label: {{降伏点|Yield stress}}
+    value: sigma_y
+    color: "#D97706"
+    lineStyle: solid
+  - label: {{許容応力|Allowed stress}}
+    value: sigma_y/S
+    color: "#DC2626"
+
+graph:
+  x: d
+  yLabel: {{引張応力|Tensile stress}}
+
+display:
+  formulaCollapsed: false
+  thousandsSeparator: true`,
+	},
+	{
 		id: "bolt",
 		category: "engineering",
 		yaml: `title: {{ボルトの引張応力|Tensile stress in a bolt}}

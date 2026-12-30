@@ -69,7 +69,8 @@ export function logTicks(min: number, max: number, count: number): Tick[] {
 export const axisTicks = (scale: AxisScale, count: number): Tick[] =>
 	scale.type === "logarithmic" ? logTicks(scale.min, scale.max, count) : linearTicks(scale.min, scale.max, count);
 
-export function tickText(value: number): string {
+// Five digits and more are always grouped, four only when asked for.
+export function tickText(value: number, thousands = false): string {
 	const size = Math.abs(value);
 	if (value === 0) {
 		return "0";
@@ -79,7 +80,7 @@ export function tickText(value: number): string {
 		const power = `10${superscript(Number(exponent))}`;
 		return mantissa === "1" ? power : mantissa === "-1" ? `-${power}` : `${mantissa}×${power}`;
 	}
-	return size >= 10_000 ? tidy(value).toLocaleString("en-US", { maximumFractionDigits: 6 }) : String(tidy(value));
+	return size >= (thousands ? 1000 : 10_000) ? tidy(value).toLocaleString("en-US", { maximumFractionDigits: 6 }) : String(tidy(value));
 }
 
 const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹";

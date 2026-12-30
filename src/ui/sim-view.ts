@@ -17,6 +17,8 @@ import { formulaIssueText, itemLabel, numberIssueText, problemText, unitText } f
 export interface SimViewState {
 	values: Map<string, number>;
 	collapsed: boolean;
+	// Whether the formulas are folded; left out: as the definition says.
+	formulaCollapsed?: boolean;
 }
 
 export interface SimViewHooks {
@@ -60,6 +62,7 @@ export class SimulationView {
 	private playButton: HTMLElement | null = null;
 	private bodyEl: HTMLElement | null = null;
 	private collapsed = false;
+	private formulaCollapsed = false;
 	private frame: number | null = null;
 	private changed = new Set<string>();
 	private lastMath = 0;
@@ -80,6 +83,7 @@ export class SimulationView {
 		this.config = parseSimulation(source);
 		const { config } = this;
 		this.collapsed = state?.collapsed ?? config.collapsed;
+		this.formulaCollapsed = state?.formulaCollapsed ?? config.display.formulaCollapsed;
 		if (config.problems.some((problem) => problem.fatal)) {
 			this.header();
 			this.problems(this.el, config.problems);
@@ -121,7 +125,7 @@ export class SimulationView {
 		for (const variable of this.config?.variables ?? []) {
 			values.set(variable.key, tidy(this.model?.get(variable.name) ?? variable.default));
 		}
-		return { values, collapsed: this.collapsed };
+		return { values, collapsed: this.collapsed, formulaCollapsed: this.formulaCollapsed };
 	}
 
 	destroy() {
@@ -266,7 +270,24 @@ export class SimulationView {
 	private formulas(parent: HTMLElement) {
 		const model = this.model as SimulationModel;
 		const { display, items } = this.config;
-		const list = parent.createDiv({ cls: "mle-sim-formulas" });
+		if (!items.some((item) => item.source)) {
+			return;
+		}
+		const area = parent.createDiv({ cls: "mle-sim-formula-area" });
+		const fold = area.createEl("button", { cls: "clickable-icon mle-sim-formula-fold", attr: { type: "button", "aria-label": t("sim.foldFormula") } });
+		setIcon(fold.createSpan({ cls: "mle-sim-formula-fold-icon" }), "chevron-down");
+		fold.createSpan({ cls: "mle-sim-formula-fold-text", text: t("sim.show.formula") });
+		const apply = () => {
+			area.toggleClass("is-folded", this.formulaCollapsed);
+			fold.setAttr("aria-expanded", this.formulaCollapsed ? "false" : "true");
+		};
+		fold.addEventListener("click", () => {
+			this.formulaCollapsed = !this.formulaCollapsed;
+			apply();
+			this.scheduleMath();
+		});
+		apply();
+		const list = area.createDiv({ cls: "mle-sim-formulas" });
 		items.forEach((item, index) => {
 			if (!item.source) {
 				return;
@@ -376,7 +397,8 @@ export class SimulationView {
 		const logarithmic = variable.scale === "logarithmic";
 		const slider = parent.createEl("input", { cls: "mle-sim-slider", attr: { type: "range", "aria-label": title } });
 		// A slider counts steps, so its positions are whole numbers without rounding noise.
-		const steps = logarithmic ? LOG_TICKS : Math.min(1e6, Math.max(1, Math.round((variable.max - variable.min) / variable.step)));
+		const choices = this.model?.choiceCount(variable.name) ?? null;
+		const steps = choices !== null ? Math.max(1, choices - 1) : logarithmic ? LOG_TICKS : Math.min(1e6, Math.max(1, Math.round((variable.max - variable.min) / variable.step)));
 		slider.min = "0";
 		slider.max = String(steps);
 		slider.step = "1";
@@ -403,6 +425,11 @@ export class SimulationView {
 			return;
 		}
 		const value = model.get(variable.name);
+		const choices = model.choiceCount(variable.name);
+		if (choices !== null) {
+			this.setValue(variable.name, model.valueAt(variable.name, model.position(variable.name) + direction / Math.max(1, choices - 1)), true);
+			return;
+		}
 		let next = tidy(value + direction * variable.step);
 		if (variable.scale === "logarithmic") {
 			const moved = model.valueAt(variable.name, model.position(variable.name) + direction / 100);
@@ -737,7 +764,7 @@ export class SimulationView {
 		this.showControls(model);
 		this.showResults(model.results());
 		this.scheduleMath();
-		const onlyPosition = changed.size === 1 && changed.has(this.config.graph.x);
+		const onlyPosition = changed.size === 1 && changed.has(this.config.graph.x) && !model.limitsMove;
 		if (this.graph) {
 			if (onlyPosition) {
 				this.graph.drawMarkers();
@@ -784,7 +811,7 @@ export class SimulationView {
 				setCell(cell.error, Number.isFinite(error) ? number(error, item.unit) : "—");
 			}
 			if (cell.relativeError) {
-				setCell(cell.relativeError, Number.isFinite(relativeError) ? `${formatNumber(relativeError * 100, { mode: "significant", digits: 4 }).text} %` : "—");
+				setCell(cell.relativeError, Number.isFinite(relativeError) ? `${formatNumber(relativeError * 100, { mode: "significant", digits: 4, thousands: this.config.display.thousandsSeparator }).text} %` : "—");
 			}
 			if (cell.achievementRate) {
 				setCell(cell.achievementRate, share(achievementRate));
@@ -799,7 +826,8 @@ export class SimulationView {
 	}
 
 	private scheduleMath() {
-		if (this.substitutions.length === 0 || this.mathTimer !== null) {
+		// Folded formulas are brought up to date when they are opened.
+		if (this.formulaCollapsed || this.substitutions.length === 0 || this.mathTimer !== null) {
 			return;
 		}
 		const { win } = this.el;

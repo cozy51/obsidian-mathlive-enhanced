@@ -305,7 +305,7 @@ describe("templates", () => {
 	it("all calculate, in both languages, without a problem", () => {
 		for (const language of ["ja", "en"] as const) {
 			const templates = builtinSimulations(language);
-			expect(templates).toHaveLength(19);
+			expect(templates).toHaveLength(20);
 			for (const template of templates) {
 				const config = parseSimulation(template.source);
 				expect(config.problems, template.id).toEqual([]);
@@ -366,5 +366,5 @@ it("the documentation's examples have no problem", () => {
 			found += 1;
 		}
 	}
-	expect(found).toBe(8);
+	expect(found).toBe(9);
 });

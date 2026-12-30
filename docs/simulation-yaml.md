@@ -25,6 +25,7 @@
 | `variables` | 設定のまとまり | **必須** | 変数。「変数名: 設定」の形で最大 30 個 |
 | `series` | 一覧 | なし | 比較する数式の一覧。最大 12 個 |
 | `reference` | 設定のまとまり | なし | 結果と比べる基準値 |
+| `limits` | 一覧 | なし | 許容値・規格値・目標値の一覧。グラフに水平線で示す。最大 12 個 |
 | `graph` | 設定のまとまり | なし | グラフの設定。graph: false で非表示 |
 | `display` | 設定のまとまり | なし | 表示する項目と桁数 |
 | `animation` | 設定のまとまり | なし | アニメーション。書いたときだけ有効 |
@@ -45,6 +46,7 @@
 | `integer` | true / false | `false` | 整数だけにする |
 | `scale` | `linear` / `logarithmic` | `linear` | スライダーの目盛り。logarithmic は min が 0 より大きいときだけ |
 | `presets` | 数値の一覧 | なし | ワンタップで選べる値。例: [1, 10, 100]。min〜max の範囲内で最大 24 個 |
+| `presetOnly` | true / false | `false` | true なら、スライダー・数値入力・アニメーションのすべてで presets の値だけを使う(step は無視)。presets が必須で、default も presets の値にする |
 | `control` | `both` / `slider` / `input` | `both` | 操作方法。両方・スライダーのみ・数値入力のみ |
 
 ### series: 比較する数式ごとの設定
@@ -65,6 +67,16 @@
 | --- | --- | --- | --- |
 | `value` | 数式 | **必須** | 基準値。数値・定数(e, pi)・変数を使った数式 |
 | `label` | 文字 | なし | 基準値の名前 |
+
+### limits: 許容値・規格値(グラフの水平線)
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `label` | 文字 | 規格値1 など | 線の名前。値とともにグラフに出る |
+| `value` | 数式 | **必須** | 値。数値、または変数を使った数式。単位は縦軸と同じ。数式は変数の現在値で計算し、横軸の変数を使っても水平線になる |
+| `color` | 色 | 赤 | 線の色。"#009688" のように必ず引用符で囲む |
+| `lineStyle` | `solid` / `dashed` / `dotted` | `dashed` | 実線・破線・点線 |
+| `lineWidth` | 数値 (0.5〜8) | `2` | 線の太さ |
 
 ### graph: グラフ
 
@@ -113,6 +125,8 @@
 | `graph` | true / false | `true` | グラフ |
 | `reset` | true / false | `true` | 初期化ボタン |
 | `animation` | true / false | `true` | アニメーション操作 |
+| `formulaCollapsed` | true / false | `false` | 数式と代入式を最初は折りたたむ。クリックで開ける |
+| `thousandsSeparator` | true / false | `false` | 計算結果とグラフの数値を 14,207 のように 3 桁ごとに区切る |
 | `precision` | 整数 (0〜15) | プラグインの設定 | 計算結果の桁数 |
 | `precisionMode` | `decimals` / `significant` | `decimals` | 桁数の数え方。小数点以下・有効数字 |
 
@@ -315,4 +329,61 @@ animation:
   enabled: true
   variable: t
   duration: 5000
+```
+
+### 丸棒の引張応力と許容応力
+
+```yaml
+title: 丸棒の引張応力と許容応力
+description: 規格の直径から選び、引張応力が許容応力の線より下になる太さを探す
+formula: sigma = F*1000/(pi/4*d^2)
+label: 引張応力
+unit: MPa
+
+variables:
+  d:
+    label: 直径
+    min: 10
+    max: 36
+    default: 20
+    unit: mm
+    presets: [10, 12, 16, 20, 24, 30, 36]
+    presetOnly: true
+  F:
+    label: 引張荷重
+    min: 1
+    max: 200
+    default: 40
+    step: 1
+    unit: kN
+  sigma_y:
+    label: 降伏点
+    min: 100
+    max: 1000
+    default: 235
+    step: 5
+    unit: MPa
+  S:
+    label: 安全率
+    min: 1
+    max: 5
+    default: 1.5
+    step: 0.1
+
+limits:
+  - label: 降伏点
+    value: sigma_y
+    color: "#D97706"
+    lineStyle: solid
+  - label: 許容応力
+    value: sigma_y/S
+    color: "#DC2626"
+
+graph:
+  x: d
+  yLabel: 引張応力
+
+display:
+  formulaCollapsed: false
+  thousandsSeparator: true
 ```
