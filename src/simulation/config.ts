@@ -100,6 +100,7 @@ export interface SimGraph {
 	referenceLine: boolean;
 	currentPoint: boolean;
 	currentLine: boolean;
+	levelFill: boolean;
 	zoom: boolean;
 }
 
@@ -414,6 +415,9 @@ class ConfigReader {
 		}
 		const digits = this.number(displayRaw, "precision", ["display"], null);
 		// Never in silence: a misspelt setting would look like one that doesn't work.
+		if (this.bool(graphRaw, "levelFill", ["graph"], false) && levels.length === 0) {
+			this.report("warning", ["graph", "levelFill"], "sim.error.levelFill");
+		}
 		if (this.unknownAt) {
 			this.report("warning", this.unknownAt, "sim.error.unknownSettings", { names: this.unknown.join(", ") });
 		}
@@ -824,6 +828,7 @@ class ConfigReader {
 			referenceLine: this.bool(section, "referenceLine", path, reference !== null),
 			currentPoint: this.bool(section, "currentPoint", path, true),
 			currentLine: this.bool(section, "currentLine", path, true),
+			levelFill: this.bool(section, "levelFill", path, false),
 			zoom: this.bool(section, "zoom", path, true),
 		};
 		if (graph.points < 2 || graph.points > LIMITS.points) {

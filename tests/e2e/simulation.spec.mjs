@@ -132,7 +132,6 @@ variables:
 limits:
   - label: 許容値
     value: allow
-    fill: below
 
 levels:
   - label: 目標範囲内
@@ -145,7 +144,8 @@ levels:
     color: "#DC2626"
 
 graph:
-  x: L`;
+  x: L
+  levelFill: true`;
 
 const block = (yaml) => "```simulation\n" + yaml + "\n```\n";
 // The cursor starts on the first line: in a block there, Live Preview would show its source.
@@ -795,6 +795,75 @@ levels:
 		await expect(sim.locator(".mle-sim-preset-name, .mle-sim-level, .mle-sim-result-meaning, .has-level")).toHaveCount(0);
 	});
 
+	test("the ranges of the judgement colour the graph, as the result is judged", async ({ page, obsidian }) => {
+		const G = "#16A34A", O = "#D97706", R = "#DC2626";
+		const rgb = { [G]: "rgb(22, 163, 74)", [O]: "rgb(217, 119, 6)", [R]: "rgb(220, 38, 38)" };
+		const text = (levels, more = "", graph = "levelFill: true") => `formula: x\nvariables: {x: {min: 0, max: 100, default: 0, step: 1}, a: {min: 0, max: 50, default: 20}}\n${more}levels: [${levels}]\ngraph: {x: x, ${graph}}`;
+		const sim = sims(page).first();
+		const areas = sim.locator(".mle-sim-level-area");
+		const drawn = () => page.evaluate(() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve(true)))));
+		const set = async (name, value) => {
+			await input(sim, name).fill(String(value));
+			await input(sim, name).press("Enter");
+			await drawn();
+		};
+		// The colours of the result, the point, its line and the area behind it.
+		const read = () => sim.evaluate((el) => {
+			const style = (selector, key) => getComputedStyle(el.querySelector(selector))[key];
+			const marker = el.querySelector(".mle-sim-marker");
+			const at = Number(marker.getAttribute("cy"));
+			const behind = [...el.querySelectorAll(".mle-sim-level-area")].filter((area) => {
+				const top = Number(area.getAttribute("y"));
+				return at >= top - 0.1 && at <= top + Number(area.getAttribute("height")) + 0.1;
+			}).map((area) => getComputedStyle(area).fill);
+			return { name: el.querySelector(".mle-sim-level").textContent, result: style(".is-main .mle-sim-result-value", "color"), marker: style(".mle-sim-marker", "fill"), line: style(".mle-sim-position", "stroke"), behind };
+		});
+		const agrees = async (value, name, color) => {
+			await set("x", value);
+			const now = await read();
+			expect(now, String(value)).toMatchObject({ name, result: rgb[color], marker: rgb[color], line: rgb[color] });
+			expect(now.behind, String(value)).toContain(rgb[color]);
+		};
+
+		// Several steps, thresholds included. The limits' own shading gives way; their lines stay.
+		await openNote(page, obsidian, only(text(`{label: 目標, max: a, color: "${G}"}, {label: 許容, max: 限界, color: "${O}"}, {label: 超過, color: "${R}"}`, "limits: [{label: 限界, value: 2*a, fill: below}]\n")));
+		await expect(areas).toHaveCount(3);
+		await expect(sim.locator(".mle-sim-allowed")).toHaveCount(0);
+		await expect(sim.locator(".mle-sim-limit-line")).toHaveCount(1);
+		await expect(sim.locator(".mle-sim-level-text")).toHaveText(["目標", "許容", "超過"]);
+		await expect(areas.first()).toHaveCSS("fill-opacity", "0.15");
+		for (const [value, name, color] of [[5, "目標", G], [20, "目標", G], [21, "許容", O], [40, "許容", O], [41, "超過", R], [90, "超過", R]]) {
+			await agrees(value, name, color);
+		}
+		await set("a", 48);
+		await agrees(90, "許容", O);
+		// Lower values, a range, and overlaps.
+		await openNote(page, obsidian, only(text(`{label: 十分, min: 60, color: "${G}"}, {label: 注意, min: 30, color: "${O}"}, {label: 不足, color: "${R}"}`)));
+		for (const [value, name, color] of [[60, "十分", G], [59, "注意", O], [30, "注意", O], [29, "不足", R]]) {
+			await agrees(value, name, color);
+		}
+		await openNote(page, obsidian, only(text(`{label: 適正, min: 40, max: 60, color: "${G}"}, {label: 範囲外, color: "${R}"}`)));
+		await expect(areas).toHaveCount(3);
+		for (const [value, name, color] of [[39, "範囲外", R], [40, "適正", G], [60, "適正", G], [61, "範囲外", R]]) {
+			await agrees(value, name, color);
+		}
+		await openNote(page, obsidian, only(text(`{label: 先, min: 40, max: 70, color: "${G}"}, {label: 後, min: 20, max: 50, color: "${O}"}`)));
+		await agrees(45, "先", G);
+		await agrees(30, "後", O);
+		await set("x", 90);
+		expect((await read()).behind).toEqual([]);
+		// What can't be judged isn't shaded, and that is said.
+		await openNote(page, obsidian, only(text(`{label: 確か, max: 10, color: "${G}"}, {label: 不明, max: 100/(a-20), color: "${O}"}, {label: 残り, color: "${R}"}`)));
+		await expect(areas).toHaveCount(1);
+		await expect(sim.locator(".mle-sim-graph")).toContainText("判定できない範囲は塗りつぶしていません");
+		await set("a", 22);
+		await expect(areas).toHaveCount(3);
+		// Without the setting nothing changes.
+		await openNote(page, obsidian, only(text(`{label: 内, max: 50, color: "${G}"}, {label: 外, color: "${R}"}`, "limits: [{value: 50, fill: below}]\n", "grid: true")));
+		await expect(sim.locator(".mle-sim-allowed")).toHaveCount(1);
+		await expect(sim.locator(".mle-sim-level-area, .mle-sim-level-text")).toHaveCount(0);
+	});
+
 	test("thousands are separated for the eye only, and the formula folds", async ({ page, obsidian }) => {
 		await openNote(page, obsidian, only(`${ROD.replace("default: 40", "default: 1500")}`));
 		const sim = sims(page).first();
@@ -1043,6 +1112,16 @@ test.describe("making and editing", () => {
 		await expect(preview.locator(".mle-sim-level")).toHaveText("範囲内");
 		// What was typed just before a button is pressed stays.
 		await cards.nth(0).locator("input[type=text]").nth(0).fill("合格");
+		await expect(cards.locator(".mle-sim-card-order")).toHaveText(["判定順 1", "判定順 2（その他）"]);
+		const fill = () => section("levels").locator("[data-setting='graph.levelFill']");
+		await expect(fill()).not.toBeChecked();
+		await fill().check();
+		await expect(preview.locator(".mle-sim-level-area")).toHaveCount(2);
+		await expect(section("limits")).toContainText("ここの塗りつぶしは使われません");
+		await fill().uncheck();
+		await expect(preview.locator(".mle-sim-level-area")).toHaveCount(0);
+		await expect(preview.locator(".mle-sim-allowed")).toHaveCount(1);
+		await fill().check();
 		await section("levels").locator(".mle-sim-add-level").click();
 		await expect(cards).toHaveCount(3);
 		await expect(cards.nth(0).locator("input[type=text]").nth(0)).toHaveValue("合格");
@@ -1066,6 +1145,7 @@ test.describe("making and editing", () => {
 		const saved = await noteText(page);
 		expect(saved).toContain("default: 206 # 鋼\n    presets:\n      - value: 70\n        label: アルミ\n      - 100\n      - value: 206\n        label: 鋼\n");
 		expect(saved).toContain('levels:\n  - label: 良い\n    max: 許容値\n    color: "#16A34A"\n  - max: 2*5\n    color: "#D97706"\n    label: 注意\n  - label: 範囲外\n    color: "#DC2626"');
+		expect(saved).toContain("graph:\n  levelFill: true");
 	});
 
 	test("typing in MathLive's field changes the definition", async ({ page, obsidian }) => {

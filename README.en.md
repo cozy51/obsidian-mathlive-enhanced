@@ -93,7 +93,7 @@ display: {error: true, relativeError: true, precision: 9}
 ````
 
 - Or run **Create a simulation** (a form with a live preview) or **Insert a simulation template**.
-- Optional: `limits` draws allowed or standard values as horizontal lines (numbers or formulas of the variables) and shades the allowed range with `fill: below` or `fill: above`, `presets` can carry names (`{value: 206, label: Steel}`), `levels` names and colours the result by thresholds (`max`, `min`: numbers, formulas or the label of a limit), `presetOnly: true` lets a variable take only its `presets`, and in `display`, `thousandsSeparator: true` writes 14,207 and `formulaCollapsed: true` starts with the formula folded.
+- Optional: `limits` draws allowed or standard values as horizontal lines (numbers or formulas of the variables) and shades the allowed range with `fill: below` or `fill: above`, `presets` can carry names (`{value: 206, label: Steel}`), `levels` names and colours the result by thresholds (`max`, `min`: numbers, formulas or the label of a limit), `levelFill: true` in `graph` shades the graph by the same conditions, `presetOnly: true` lets a variable take only its `presets`, and in `display`, `thousandsSeparator: true` writes 14,207 and `formulaCollapsed: true` starts with the formula folded.
 - Moving a slider never changes the note; only **Save current values as starting values** and the editor window do.
 - Formulas are read by the plugin's own parser: no `eval`, no network.
 - **Have an AI write it**: in the editor window's YAML tab, press **Copy context for AI**, write what you want and copy, paste it into any AI chat and send it, then **Paste YAML** with the answer. **Copy context for AI fixes** asks what to change and adds the current YAML and its errors. The plugin sends nothing and needs no API key.
@@ -114,7 +114,7 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (318, of which 167 for simulations) and UI tests (98, of which 30 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (330, of which 179 for simulations) and UI tests (99, of which 31 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 

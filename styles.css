@@ -2569,6 +2569,18 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   pointer-events: none;
 }
 
+.mle-sim-level-area {
+  fill: var(--mle-sim-color);
+  fill-opacity: 0.15;
+  pointer-events: none;
+}
+
+.mle-sim-level-text {
+  fill: var(--mle-sim-color);
+  font-size: 12px;
+  font-weight: var(--font-medium, 500);
+}
+
 .mle-sim-limit-line {
   stroke: var(--mle-sim-color);
 }
@@ -2844,6 +2856,14 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   display: flex;
   justify-content: flex-end;
   margin: -4px -4px -6px 0;
+}
+
+/* The place of an entry in the order of judging */
+.mle-sim-card-order {
+  flex: 1;
+  align-self: center;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 .mle-sim-editor-modal .clickable-icon[disabled] {

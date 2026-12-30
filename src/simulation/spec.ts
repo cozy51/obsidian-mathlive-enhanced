@@ -201,6 +201,7 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		referenceLine: { type: "boolean", fallback: ["reference があれば true", "true with a reference"], about: ["基準値の線を表示する", "show the reference as a line"] },
 		currentPoint: { type: "boolean", fallback: true, about: ["現在の値の点を表示する", "mark the current value"] },
 		currentLine: { type: "boolean", fallback: true, about: ["現在の値の縦線を表示する", "a vertical line at the current value"] },
+		levelFill: { type: "boolean", fallback: false, about: ["true なら、`levels` の判定範囲を判定色の薄い色で縦軸方向に塗り分け、範囲の中に判定名を出す。`limits` の `fill` は使わない", "true: shades the ranges of `levels` along the vertical axis, each in its own light colour and with its name. `fill` of `limits` is then not used"] },
 		zoom: { type: "boolean", fallback: true, about: ["拡大・縮小できるようにする", "allow zooming"] },
 	},
 	display: {
