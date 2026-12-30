@@ -90,14 +90,16 @@ export class CalcBlockRenderer {
 		);
 	}
 
-	async refresh(path: string) {
+	// Blocks already drawn from this very text are left alone (saving a note reports a change that
+	// isn't one), unless `force`: the settings, templates or language they are drawn with changed.
+	async refresh(path: string, force = false) {
 		const text = await this.noteText(path);
 		if (text === null) {
 			return;
 		}
 		for (const child of this.children) {
 			if (child.path === path) {
-				child.render(text);
+				child.render(text, force);
 			}
 		}
 	}
@@ -105,7 +107,7 @@ export class CalcBlockRenderer {
 	refreshAll() {
 		const paths = new Set([...this.children].map((child) => child.path));
 		for (const path of paths) {
-			void this.refresh(path);
+			void this.refresh(path, true);
 		}
 	}
 
@@ -189,6 +191,8 @@ class CalcBlockChild extends MarkdownRenderChild {
 	private details: CalcDetailsModal | null = null;
 	private block: CalcBlockRange | null = null;
 	private lastView: CalcDetailsView | null = null;
+	// The note's text the block was last drawn from.
+	private drawnText: string | null = null;
 
 	constructor(
 		containerEl: HTMLElement,
@@ -292,11 +296,12 @@ class CalcBlockChild extends MarkdownRenderChild {
 		this.details.open();
 	}
 
-	render(text: string) {
+	render(text: string, force = false) {
 		const sheet = this.sheet;
-		if (!sheet) {
+		if (!sheet || (!force && text === this.drawnText)) {
 			return;
 		}
+		this.drawnText = text;
 		const blocks = findCalcBlocks(text);
 		const found = locate(blocks, this.source, this.ordinal);
 		if (found) {

@@ -17,12 +17,12 @@
 |---|---|---|
 | 型チェック(tsc)と ESLint(eslint-plugin-obsidianmd を含む、警告 0) | — | 成功 |
 | ユニットテスト(Vitest) | 220 | すべて成功(うち計算 90・シミュレーション 69) |
-| 実物の Obsidian を使う UI テスト(Playwright) | 83 | すべて成功(うち計算 12・ウィンドウの大きさ 4・シミュレーション 17) |
+| 実物の Obsidian を使う UI テスト(Playwright) | 84 | すべて成功(うち計算 13・ウィンドウの大きさ 4・シミュレーション 17) |
 | ビルド(webpack、production) | — | 成功(main.js 約 2.0 MB) |
 | オフライン検査(`npm run check:offline`) | — | 成功: main.js に含まれるアドレスは XML 名前空間・エラーメッセージ・任意の自前認識サーバー(既定 `http://localhost:8502`、既定オフ)のみ |
 | モバイル読み込み検査(`npm run check:mobile`) | — | 成功: Electron なしで main.js を読み込める |
 
-## UI テストの内訳(83 件)
+## UI テストの内訳(84 件)
 
 ### 起動・基本(core / a-first-open / conflict)
 - 読み込み、コマンド登録、ノート内の数式がエディタになる
