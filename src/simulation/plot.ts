@@ -137,6 +137,11 @@ export interface CurvePoint {
 
 // The vertical range that shows the curves. A pole (1/x, tan x) doesn't flatten everything else:
 // far-off values are left outside unless they are most of the curve.
+// a ≤ b. Equal values from different formulas may differ in the last digit.
+export function atMost(a: number, b: number): boolean {
+	return a <= b || a - b <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
+}
+
 // What all limits with a side allow together. `null`: none has a side. "unknown": one can't be
 // calculated, so no range would be right. "empty": they exclude each other.
 export function allowedRange(limits: readonly { fill: LimitFill; value: number }[]): { low: number; high: number } | "unknown" | "empty" | null {
@@ -150,8 +155,7 @@ export function allowedRange(limits: readonly { fill: LimitFill; value: number }
 	const values = (fill: LimitFill) => used.filter((limit) => limit.fill === fill).map((limit) => limit.value);
 	const low = Math.max(-Infinity, ...values("above"));
 	const high = Math.min(Infinity, ...values("below"));
-	// Equal values from different formulas may differ in the last digit.
-	if (low > high && low - high <= 1e-12 * Math.max(Math.abs(low), Math.abs(high))) {
+	if (low > high && atMost(low, high)) {
 		return { low: high, high };
 	}
 	return low > high ? "empty" : { low, high };

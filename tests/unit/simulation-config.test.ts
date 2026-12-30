@@ -366,5 +366,5 @@ it("the documentation's examples have no problem", () => {
 			found += 1;
 		}
 	}
-	expect(found).toBe(9);
+	expect(found).toBe(10);
 });

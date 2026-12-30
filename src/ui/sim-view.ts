@@ -40,11 +40,15 @@ interface Control {
 	slider: HTMLInputElement | null;
 	input: HTMLInputElement | null;
 	output: HTMLElement | null;
+	// The name of the current value, for a variable with named presets.
+	name: HTMLElement | null;
 	presets: { el: HTMLElement; value: number }[];
 }
 
 interface ResultCells {
 	value: HTMLElement;
+	// What the result means.
+	level?: HTMLElement;
 	error?: HTMLElement;
 	relativeError?: HTMLElement;
 	achievementRate?: HTMLElement;
@@ -333,7 +337,11 @@ export class SimulationView {
 		}
 		const title = `${variable.label || variable.key}${variable.unit ? ` [${variable.unit}]` : ""}`;
 		const value = head.createDiv({ cls: "mle-sim-control-value" });
-		const control: Control = { variable, slider: null, input: null, output: null, presets: [] };
+		const control: Control = { variable, slider: null, input: null, output: null, name: null, presets: [] };
+		if (variable.presetLabels.some(Boolean)) {
+			value.addClass("has-names");
+			control.name = value.createSpan({ cls: "mle-sim-preset-name" });
+		}
 		if (variable.control === "slider") {
 			control.output = value.createSpan({ cls: "mle-sim-output" });
 		} else {
@@ -347,11 +355,16 @@ export class SimulationView {
 		}
 		if (config.display.presets && variable.presets.length > 0) {
 			const presets = row.createDiv({ cls: "mle-sim-presets" });
-			for (const preset of variable.presets) {
-				const button = presets.createEl("button", { cls: "mle-sim-preset", text: this.model?.valueText(variable.name, preset) ?? "", attr: { type: "button" } });
+			variable.presets.forEach((preset, index) => {
+				const button = presets.createEl("button", { cls: "mle-sim-preset", attr: { type: "button" } });
+				const label = variable.presetLabels[index];
+				if (label) {
+					button.createSpan({ cls: "mle-sim-preset-label", text: label, attr: { title: label } });
+				}
+				button.createSpan({ text: this.model?.valueText(variable.name, preset) ?? "" });
 				button.addEventListener("click", () => this.glideTo([[variable.name, preset]]));
 				control.presets.push({ el: button, value: preset });
-			}
+			});
 		}
 		this.controls.push(control);
 	}
@@ -661,12 +674,20 @@ export class SimulationView {
 		const box = parent.createDiv({ cls: "mle-sim-results" });
 		if (display.result && items.length === 1) {
 			// One formula: a list of its values.
+			let level: HTMLElement | undefined;
 			const row = (label: string, cls = "") => {
 				const line = box.createDiv({ cls: `mle-sim-result-row ${cls}`.trim() });
 				line.createSpan({ cls: "mle-sim-result-label", text: label });
-				return line.createSpan({ cls: "mle-sim-result-value" });
+				const levels = cls === "is-main" && this.config.levels.length > 0;
+				const place = levels ? line.createDiv({ cls: "mle-sim-result-meaning" }) : line;
+				const value = place.createSpan({ cls: "mle-sim-result-value" });
+				if (levels) {
+					level = place.createSpan({ cls: "mle-sim-level" });
+				}
+				return value;
 			};
 			const cells: ResultCells = { value: row(items[0].label || t("sim.result"), "is-main") };
+			cells.level = level;
 			if (reference && display.reference) {
 				this.referenceCell = row(reference.label ? t("sim.referenceNamed", { name: reference.label }) : t("sim.reference"), "is-reference");
 			}
@@ -700,9 +721,11 @@ export class SimulationView {
 				const name = line.createEl("td", { cls: "mle-sim-result-label" });
 				name.createSpan({ cls: `mle-sim-swatch is-${item.type} is-${item.lineStyle}` }).style.setProperty("--mle-sim-color", item.color);
 				name.createSpan({ text: this.label(index) });
+				const level = this.config.levels.length > 0 ? name.createSpan({ cls: "mle-sim-level" }) : undefined;
 				const cell = () => line.createEl("td", { cls: "mle-sim-result-value" });
 				return {
 					value: cell(),
+					level,
 					error: columns.error ? cell() : undefined,
 					relativeError: columns.relativeError ? cell() : undefined,
 					achievementRate: columns.achievementRate ? cell() : undefined,
@@ -775,12 +798,17 @@ export class SimulationView {
 	}
 
 	private showControls(model: SimulationModel) {
-		for (const { variable, slider, input, output, presets } of this.controls) {
+		for (const { variable, slider, input, output, name, presets } of this.controls) {
 			const value = model.get(variable.name);
 			const text = model.valueText(variable.name);
+			const label = name ? model.presetLabel(variable.name) : "";
+			if (name && name.textContent !== label) {
+				name.setText(label);
+				name.setAttr("title", label);
+			}
 			if (slider) {
 				slider.value = String(Math.round(model.position(variable.name) * Number(slider.max)));
-				slider.setAttr("aria-valuetext", variable.unit ? `${text} ${variable.unit}` : text);
+				slider.setAttr("aria-valuetext", `${text}${variable.unit ? ` ${variable.unit}` : ""}${label ? ` ${label}` : ""}`);
 				slider.style.setProperty("--mle-sim-share", String(model.position(variable.name)));
 			}
 			// Never under the typing cursor.
@@ -798,7 +826,7 @@ export class SimulationView {
 		const format = this.format();
 		const number = (value: number, unit: string) => `${formatNumber(value, format).text}${unit ? ` ${unitText(unit)}` : ""}`;
 		const cells = this.cells;
-		results.forEach(({ item, result, error, relativeError, achievementRate }, index) => {
+		results.forEach(({ item, result, error, relativeError, achievementRate, level }, index) => {
 			const cell = cells[index];
 			if (!cell) {
 				return;
@@ -806,6 +834,14 @@ export class SimulationView {
 			const issue = item.issue ? formulaIssueText(item.issue) : result?.issue ? numberIssueText(result.issue) : null;
 			setCell(cell.value, issue ?? number(result?.value ?? Number.NaN, item.unit), issue !== null);
 			cell.value.dataset.value = issue === null && result ? String(result.value) : "";
+			if (cell.level) {
+				const known = level === "unknown" ? null : level;
+				setCell(cell.level, level === "unknown" ? t("sim.levelUnknown") : (level?.label ?? ""));
+				for (const el of [cell.value, cell.level]) {
+					el.toggleClass("has-level", Boolean(known?.color));
+					el.style.setProperty("--mle-sim-level", known?.color || null);
+				}
+			}
 			const share = (value: number) => (Number.isFinite(value) ? percentText(value) : "—");
 			if (cell.error) {
 				setCell(cell.error, Number.isFinite(error) ? number(error, item.unit) : "—");

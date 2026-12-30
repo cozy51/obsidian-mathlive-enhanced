@@ -160,6 +160,16 @@ limits:
     color: "#DC2626"
     fill: below
 
+levels:
+  - label: 許容範囲内
+    max: 許容応力
+    color: "#16A34A"
+  - label: 許容応力超過
+    max: 降伏点
+    color: "#D97706"
+  - label: 降伏点超過
+    color: "#DC2626"
+
 graph:
   x: d
   yLabel: 引張応力

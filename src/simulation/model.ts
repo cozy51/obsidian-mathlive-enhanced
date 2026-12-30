@@ -5,9 +5,9 @@
 import { formatNumber, type NumberFormat } from "../calc/format";
 import type { Expr } from "../calc/latex-parser";
 import { compile, EvalContext, type NumberFunction, type NumberResult, run, Slots } from "./compile";
-import { nearestOf, type SimConfig, type SimItem, type SimVariable, tidy } from "./config";
+import { nearestOf, type SimConfig, type SimItem, type SimLevel, type SimVariable, tidy } from "./config";
 import { toLatex } from "./expression";
-import { allowedRange, type AxisScale, axisScale, type CurvePoint, pointsFor, samplePositions } from "./plot";
+import { allowedRange, atMost, type AxisScale, axisScale, type CurvePoint, pointsFor, samplePositions } from "./plot";
 
 export interface ItemResult {
 	item: SimItem;
@@ -17,6 +17,8 @@ export interface ItemResult {
 	error: number;
 	relativeError: number;
 	achievementRate: number;
+	// What the result means; null when nothing fits or there is no result.
+	level: SimLevel | "unknown" | null;
 }
 
 export class SimulationModel {
@@ -25,6 +27,7 @@ export class SimulationModel {
 	private readonly functions: (NumberFunction | null)[];
 	private readonly referenceFunction: NumberFunction | null;
 	private readonly limitFunctions: (NumberFunction | null)[];
+	private readonly levelFunctions: { min: NumberFunction | null; max: NumberFunction | null }[];
 	private readonly scales = new Map<string, AxisScale>();
 	// The values of variables that take only their presets, in rising order.
 	private readonly choices = new Map<string, number[]>();
@@ -35,6 +38,7 @@ export class SimulationModel {
 		this.functions = config.items.map((item) => read(item.expr));
 		this.referenceFunction = read(config.reference?.expr ?? null);
 		this.limitFunctions = config.limits.map((limit) => read(limit.expr));
+		this.levelFunctions = config.levels.map(({ min, max }) => ({ min: read(min?.expr ?? null), max: read(max?.expr ?? null) }));
 		this.ctx = new EvalContext(this.slots.size);
 		for (const variable of config.variables) {
 			this.scales.set(variable.name, axisScale(variable.scale, variable.min, variable.max));
@@ -148,8 +152,32 @@ export class SimulationModel {
 				error,
 				relativeError: usable && reference.value !== 0 ? Math.abs(error / reference.value) : Number.NaN,
 				achievementRate: usable && reference.value !== 0 ? result.value / reference.value : Number.NaN,
+				level: result && !result.issue ? this.levelOf(result.value) : null,
 			};
 		});
+	}
+
+	// The first level that a result fits. "unknown": a threshold before it can't be calculated, so naming
+	// a later one could be wrong.
+	private levelOf(value: number): SimLevel | "unknown" | null {
+		for (const [index, level] of this.config.levels.entries()) {
+			let fits = true;
+			for (const side of ["min", "max"] as const) {
+				if (!level[side]) {
+					continue;
+				}
+				const fn = this.levelFunctions[index][side];
+				const bound = fn ? run(fn, this.ctx) : null;
+				if (!bound || bound.issue) {
+					return "unknown";
+				}
+				fits &&= side === "min" ? atMost(bound.value, value) : atMost(value, bound.value);
+			}
+			if (fits) {
+				return level;
+			}
+		}
+		return null;
 	}
 
 	// ---- the graph
@@ -235,6 +263,12 @@ export class SimulationModel {
 			return value.toFixed(variable.digits);
 		}
 		return String(tidy(value));
+	}
+
+	// The name of the preset that has this value.
+	presetLabel(name: string, value = this.get(name)): string {
+		const variable = this.variable(name);
+		return variable?.presets.map((preset, index) => (preset === value ? variable.presetLabels[index] : "")).find(Boolean) ?? "";
 	}
 
 	substitution(item: SimItem): string | null {

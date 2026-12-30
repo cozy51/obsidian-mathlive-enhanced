@@ -412,7 +412,9 @@ export class SimGraphView {
 			.map((value, index) => ({ value, index }))
 			.filter(({ value, index }) => this.drawable(value) && !this.hidden.has(index) && value >= layout.y.min && value <= layout.y.max);
 		// The only point has the colour of the result; of several, each has its curve's.
-		const color = (index: number) => (items.length === 1 ? "var(--mle-sim-result)" : items[index].color);
+		// What the result means, if it has a colour, comes first.
+		const levels = model.config.levels.length > 0 ? model.results().map(({ level }) => (level && level !== "unknown" ? level.color : "")) : [];
+		const color = (index: number) => levels[index] || (items.length === 1 ? "var(--mle-sim-result)" : items[index].color);
 		if (graph.currentLine) {
 			// From the highest point down to the axis.
 			const top = graph.currentPoint && points.length > 0 ? Math.min(...points.map(({ value }) => this.py(value))) : layout.top;

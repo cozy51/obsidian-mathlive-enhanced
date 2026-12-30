@@ -520,7 +520,11 @@ variables:
     default: 206
     step: 1
     unit: GPa
-    presets: [70, 193, 206]
+    presets:
+      - {value: 70, label: {{アルミ|Aluminium}}}
+      - {value: 110, label: {{チタン|Titanium}}}
+      - {value: 193, label: {{ステンレス|Stainless}}}
+      - {value: 206, label: {{鋼|Steel}}}
   x:
     label: {{固定端からの距離|Distance from the wall}}
     min: 0
@@ -589,6 +593,16 @@ limits:
     value: sigma_y/S
     color: "#DC2626"
     fill: below
+
+levels:
+  - label: {{許容範囲内|Allowed}}
+    max: {{許容応力|Allowed stress}}
+    color: "#16A34A"
+  - label: {{許容応力超過|Above the allowed stress}}
+    max: {{降伏点|Yield stress}}
+    color: "#D97706"
+  - label: {{降伏点超過|Above the yield stress}}
+    color: "#DC2626"
 
 graph:
   x: d

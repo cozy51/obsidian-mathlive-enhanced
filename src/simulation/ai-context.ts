@@ -19,7 +19,8 @@ const TYPES: Record<Exclude<Field["type"], readonly string[]>, Bilingual> = {
 	boolean: ["true / false", "true / false"],
 	formula: ["数式", "formula"],
 	variable: ["変数名", "variable name"],
-	numbers: ["数値の一覧", "list of numbers"],
+	presets: ["数値、または {value, label} の一覧", "list of numbers or {value, label}"],
+	threshold: ["数値・数式・limits や reference の label", "number, formula, or a label of limits or reference"],
 	color: ["色", "colour"],
 	map: ["設定のまとまり", "map"],
 	list: ["一覧", "list"],
@@ -28,9 +29,11 @@ const TYPES: Record<Exclude<Field["type"], readonly string[]>, Bilingual> = {
 const HEADINGS: Record<Section, Bilingual> = {
 	"": ["最上位の項目", "Top level"],
 	variables: ["variables: 変数ごとの設定", "variables: settings of each variable"],
+	presets: ["variables の presets: 名称を付けるプリセット", "presets of variables: naming a preset"],
 	series: ["series: 比較する数式ごとの設定", "series: settings of each formula compared"],
 	reference: ["reference: 基準値", "reference: the value to compare with"],
 	limits: ["limits: 許容値・規格値(グラフの水平線と許容範囲)", "limits: allowed values (horizontal lines and the allowed range in the graph)"],
+	levels: ["levels: 計算結果の意味付け(名称と色)", "levels: what the result means (name and colour)"],
 	graph: ["graph: グラフ", "graph"],
 	display: ["display: 表示項目と表示精度", "display: what to show, and precision"],
 	animation: ["animation: アニメーション", "animation"],
@@ -71,6 +74,24 @@ function limitNotes(): string {
 	]);
 }
 
+function presetNotes(): string {
+	return bullets([
+		["材質名や規格名を表示したいときに使う。例: `presets: [{value: 70, label: アルミ}, {value: 193, label: ステンレス}, {value: 206, label: 鋼}, 210]`。名称のない数値も混ぜられる。", "Use it to show names of materials or standards: `presets: [{value: 70, label: Aluminium}, {value: 193, label: Stainless}, {value: 206, label: Steel}, 210]`. Plain numbers can stand among them."],
+	]);
+}
+
+function levelNotes(): string {
+	return bullets([
+		["許容値や目標値に応じて判定名や色を変えたいときに使う。上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらもない項目は「それ以外」で、最後に置く。", "Use it to name and colour the result by an allowed value or a target. The first entry that fits, from the top, is used. With both `max` and `min` both must hold. An entry with neither is for everything else and stands last."],
+		["小さいほどよい量: `- {label: 目標範囲内, max: delta_allow*0.5, color: \"#16A34A\"}`、`- {label: 許容範囲内, max: delta_allow, color: \"#D97706\"}`、`- {label: 許容値超過, color: \"#DC2626\"}` の順に並べる。", "The less the better: `- {label: On target, max: delta_allow*0.5, color: \"#16A34A\"}`, `- {label: Allowed, max: delta_allow, color: \"#D97706\"}`, `- {label: Too much, color: \"#DC2626\"}`, in this order."],
+		["大きいほどよい量(安全率など): `- {label: 十分, min: 1.5, color: \"#16A34A\"}`、`- {label: 不足, color: \"#DC2626\"}`。", "The more the better (a safety factor): `- {label: Enough, min: 1.5, color: \"#16A34A\"}`, `- {label: Too little, color: \"#DC2626\"}`."],
+		["`limits` や `reference` に同じ値があるときは、その `label` だけを書いて再利用できる(例: `max: 許容応力`。`許容応力*0.5` のような式の中では使えない)。線・塗りつぶしと判定の値がそろう。", "A value that is in `limits` or `reference` can be reused by its `label` alone (`max: Allowed stress`, never inside a formula), so that line, shading and meaning agree."],
+		["すべての数式の結果に同じ条件を使う。意味や単位の違う数式が混ざるときは使わない。", "It applies to the results of all formulas alike: don't use it when they differ in meaning or unit."],
+	]);
+}
+
+const NOTES: Partial<Record<Section, () => string>> = { presets: presetNotes, limits: limitNotes, levels: levelNotes };
+
 // The settings. `level` is the Markdown level of its headings.
 export function yamlSpec(level = 3): string {
 	const notes = bullets([
@@ -81,7 +102,7 @@ export function yamlSpec(level = 3): string {
 		["`x0` と `x_0`、`omega` と `ω` は同じ変数になる。", "`x0` and `x_0`, and `omega` and `ω`, are the same variable."],
 		["数式で使う変数はすべて `variables` に定義する。固定の値は、数式に直接書くか変数にする。", "Define every variable of the formulas in `variables`. Write fixed values into the formula, or make them variables."],
 	]);
-	const sections = SECTIONS.map((section) => `${"#".repeat(level)} ${say(HEADINGS[section])}\n\n${settingsTable(section)}${section === "limits" ? `\n\n${limitNotes()}` : ""}`);
+	const sections = SECTIONS.map((section) => `${"#".repeat(level)} ${say(HEADINGS[section])}\n\n${settingsTable(section)}${NOTES[section] ? `\n\n${NOTES[section]()}` : ""}`);
 	return `${notes}\n\n${sections.join("\n\n")}`;
 }
 
@@ -164,8 +185,8 @@ const list = (texts: string[]) => (texts.length > 0 ? texts.map((text) => `- ${t
 
 function context({ version, request }: AiContextOptions, fix: AiFixOptions | null): string {
 	const about = say([
-		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーション、許容値の水平線と許容範囲の塗りつぶしに対応する。OK / NG の判定、許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定、離れた複数の許容範囲、曲線の間の塗りつぶしはできない。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
-		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, draw allowed values as horizontal lines and shade the allowed range. There is no pass/fail judgement, no shading outside the allowed range, no setting for the colour or opacity of the shading, no separate allowed ranges and no shading between curves. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
+		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーション、許容値の水平線と許容範囲の塗りつぶし、プリセットの名称、しきい値による計算結果の名称と色分けに対応する。曲線の交点の計算、しきい値以外の条件による判定、許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定、離れた複数の許容範囲、曲線の間の塗りつぶしはできない。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
+		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, draw allowed values as horizontal lines shade the allowed range, name presets, and name and colour the result by thresholds. There is no calculation of intersections, no judgement by anything but thresholds, no shading outside the allowed range, no setting for the colour or opacity of the shading, no separate allowed ranges and no shading between curves. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
 	]);
 	const given: [Bilingual, string][] = fix
 		? [
