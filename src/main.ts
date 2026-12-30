@@ -231,6 +231,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		}
 		this.updateRibbon();
 		this.app.workspace.updateOptions();
+		this.calcRenderer?.refreshAll();
 	}
 
 	applyAppearance() {

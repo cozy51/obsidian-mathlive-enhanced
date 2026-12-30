@@ -86,6 +86,9 @@ export class CalcSheet {
 	private readonly bodyEl: HTMLElement;
 	private editing: { name: string; finish(save: boolean): void } | null = null;
 	private pending: CalcSheetView | null = null;
+	// The problems whose words are shown, kept open when the block is drawn again.
+	private openFlags = new Set<string>();
+	private readonly flagCounts = new Map<string, number>();
 
 	constructor(
 		private readonly el: HTMLElement,
@@ -125,6 +128,9 @@ export class CalcSheet {
 		el.dataset.align = view.align;
 		const body = this.bodyEl;
 		body.empty();
+		const wasOpen = this.openFlags;
+		this.openFlags = new Set();
+		this.flagCounts.clear();
 		if (view.message || !view.result) {
 			if (view.latex.trim()) {
 				this.renderFormula(body.createDiv({ cls: "mle-calc-lines" }), view.latex);
@@ -135,14 +141,14 @@ export class CalcSheet {
 			return;
 		}
 		if (view.display === "full") {
-			this.renderDefinitions(body, view.result.rows, view);
+			this.renderDefinitions(body, view.result.rows, view, wasOpen);
 		}
 		const lines = body.createDiv({ cls: "mle-calc-lines" });
 		if (view.display === "formula") {
 			this.renderFormula(lines, view.latex);
 			return;
 		}
-		this.renderResults(lines, view.result, view);
+		this.renderResults(lines, view.result, view, wasOpen);
 	}
 
 	private math(parent: HTMLElement, latex: string, cls = "mle-calc-math"): HTMLElement {
@@ -157,18 +163,18 @@ export class CalcSheet {
 	}
 
 	// "x := 245", one line per value the formula uses, with ":=" in one column.
-	private renderDefinitions(parent: HTMLElement, rows: VariableRow[], view: CalcSheetView) {
+	private renderDefinitions(parent: HTMLElement, rows: VariableRow[], view: CalcSheetView, wasOpen: ReadonlySet<string>) {
 		const inputs = rows.filter((row) => row.role === "input");
 		if (inputs.length === 0) {
 			return;
 		}
 		const grid = parent.createDiv({ cls: "mle-calc-defs" });
 		for (const row of inputs) {
-			this.renderDefinition(grid, row, view);
+			this.renderDefinition(grid, row, view, wasOpen);
 		}
 	}
 
-	private renderDefinition(grid: HTMLElement, row: VariableRow, view: CalcSheetView) {
+	private renderDefinition(grid: HTMLElement, row: VariableRow, view: CalcSheetView, wasOpen: ReadonlySet<string>) {
 		const own = row.source === "own" || row.source === "missing" || row.source === undefined;
 		const def = grid.createDiv({ cls: `mle-calc-def is-${row.source ?? "missing"}`, attr: { "data-name": row.name } });
 		this.math(def, row.latex, "mle-calc-math mle-calc-def-name");
@@ -196,7 +202,7 @@ export class CalcSheet {
 		}
 		const problem = row.issue ?? row.warnings[0];
 		if (problem) {
-			this.flag(def, issueSeverity(problem), [issueText(problem)]);
+			this.flag(def, `value:${row.name}`, issueSeverity(problem), [issueText(problem)], wasOpen);
 		}
 		const start = () => this.startEditing(value, row, saved, unit, own ? "" : (value.textContent ?? ""));
 		value.addEventListener("click", start);
@@ -281,7 +287,7 @@ export class CalcSheet {
 	}
 
 	// "σ = F/A = 6 MPa": each part of the formula with its value after "=".
-	private renderResults(parent: HTMLElement, result: UnitResult, view: CalcSheetView) {
+	private renderResults(parent: HTMLElement, result: UnitResult, view: CalcSheetView, wasOpen: ReadonlySet<string>) {
 		const format = this.hooks.format();
 		const visible = result.statements.filter(
 			(statement) => !(view.display === "full" && statement.statement.kind === "define" && statement.issue === undefined && statement.statement.rhs.length === 1 && isLiteral(statement.statement.rhs[0]) && statement.warnings.length === 0 && !statement.unitAdded)
@@ -328,16 +334,20 @@ export class CalcSheet {
 				const shown: Severity = severity === "ok" ? "warning" : severity;
 				line.removeClass("is-ok");
 				line.addClass(`is-${shown}`);
-				this.flag(line, shown, messages);
+				this.flag(line, `line:${statement.key}`, shown, messages, wasOpen);
 			}
 		}
 	}
 
 	// A small icon where something needs attention; its words on hover, and under the line on click.
-	private flag(parent: HTMLElement, severity: Severity, messages: string[]) {
+	private flag(parent: HTMLElement, key: string, severity: Severity, messages: string[], wasOpen: ReadonlySet<string>) {
 		if (severity === "ok") {
 			return;
 		}
+		// The same name can be defined twice, and lines that can't be read have no name.
+		const nth = this.flagCounts.get(key) ?? 0;
+		this.flagCounts.set(key, nth + 1);
+		const id = `${key}:${nth}`;
 		const text = messages.join("\n");
 		const button = parent.createEl("button", {
 			cls: `clickable-icon mle-calc-flag is-${severity}`,
@@ -346,19 +356,27 @@ export class CalcSheet {
 		setIcon(button, ISSUE_ICONS[severity]);
 		setTooltip(button, text);
 		let detail: HTMLElement | null = null;
-		button.addEventListener("click", (event) => {
-			event.stopPropagation();
-			if (detail) {
-				detail.remove();
-				detail = null;
-				button.setAttr("aria-expanded", "false");
-				return;
-			}
+		const open = () => {
+			this.openFlags.add(id);
 			detail = parent.insertAdjacentElement("afterend", createDiv({ cls: `mle-calc-detail is-${severity}` })) as HTMLElement;
 			for (const message of messages) {
 				detail.createDiv({ text: message });
 			}
 			button.setAttr("aria-expanded", "true");
+		};
+		button.addEventListener("click", (event) => {
+			event.stopPropagation();
+			if (detail) {
+				this.openFlags.delete(id);
+				detail.remove();
+				detail = null;
+				button.setAttr("aria-expanded", "false");
+				return;
+			}
+			open();
 		});
+		if (wasOpen.has(id)) {
+			open();
+		}
 	}
 }

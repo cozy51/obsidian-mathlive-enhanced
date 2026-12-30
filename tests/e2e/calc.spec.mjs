@@ -128,6 +128,39 @@ test.describe("calculation blocks in the note", () => {
 		await expect(view.locator(".mle-calc-detail").first()).toBeVisible();
 	});
 
+	test("words opened under a problem stay open when the note is saved or its values change", async ({ page }) => {
+		await setMode(page, "preview");
+		const view = page.locator(".markdown-reading-view");
+		const block = view.locator(".mle-calc-block").nth(2);
+		const flag = line(view, "q").locator(".mle-calc-flag");
+		await flag.click();
+		await expect(block.locator(".mle-calc-detail")).toBeVisible();
+		// Saved with the same text: nothing is drawn again.
+		await flag.evaluate((el) => (el.dataset.kept = "yes"));
+		await page.evaluate(async () => {
+			const file = window.app.vault.getAbstractFileByPath("Test.md");
+			const modified = new Promise((resolve) => window.app.vault.on("modify", resolve));
+			await window.app.vault.modify(file, await window.app.vault.read(file));
+			await modified;
+			// Longer than the renderer waits after a change.
+			await new Promise((resolve) => window.setTimeout(resolve, 600));
+		});
+		await expect(flag).toHaveAttribute("data-kept", "yes");
+		await expect(block.locator(".mle-calc-detail")).toBeVisible();
+		// A value changed in another block: drawn again, with the words still open.
+		await noteValue(view.locator(".mle-calc-block").first(), "b").click();
+		const box = view.locator(".mle-calc-edit-value");
+		await box.fill("20");
+		await box.press("Enter");
+		await expect(line(view, "σ")).toHaveAttribute("data-value", "5 MPa");
+		await expect(flag).not.toHaveAttribute("data-kept", "yes");
+		await expect(block.locator(".mle-calc-detail")).toHaveCount(1);
+		await expect(flag).toHaveAttribute("aria-expanded", "true");
+		// And still closed by a click.
+		await flag.click();
+		await expect(block.locator(".mle-calc-detail")).toHaveCount(0);
+	});
+
 	test("the pencil and the menu appear only on hover, without moving anything", async ({ page }) => {
 		await setMode(page, "preview");
 		const view = page.locator(".markdown-reading-view");
