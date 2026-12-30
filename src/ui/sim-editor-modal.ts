@@ -26,7 +26,8 @@ import { canonicalName, formulaSyntax, isValidName, parseFormulaSource, toLatex,
 import { pastedYaml } from "../simulation/pasted";
 import { starterSimulation } from "../simulation/templates";
 import { type RawSimulation, readRaw, updateYaml } from "../simulation/yaml";
-import { confirmDialog, copyText, segmented } from "./common";
+import { AiRequestModal } from "./ai-request-modal";
+import { confirmDialog, segmented } from "./common";
 import { diagnose, problemText } from "./sim-text";
 import { SimulationView } from "./sim-view";
 
@@ -231,9 +232,11 @@ export class SimulationEditorModal extends Modal {
 			button.addEventListener("click", run);
 		};
 		const { version } = this.host.manifest;
-		add("mle-sim-ai-copy", "clipboard-copy", t("sim.ai.copy"), t("sim.ai.copyHelp"), () => void copyText(aiContext({ version }), t("sim.ai.copied")));
+		add("mle-sim-ai-copy", "clipboard-copy", t("sim.ai.copy"), t("sim.ai.copyHelp"), () =>
+			new AiRequestModal(this.app, "new", (request) => aiContext({ version, request })).open()
+		);
 		add("mle-sim-ai-fix", "wrench", t("sim.ai.copyFix"), t("sim.ai.copyFixHelp"), () =>
-			void copyText(aiFixContext({ version, source: this.source, ...diagnose(this.source) }), t("sim.ai.copiedFix"))
+			new AiRequestModal(this.app, "fix", (request) => aiFixContext({ version, request, source: this.source, ...diagnose(this.source) })).open()
 		);
 		add("mle-sim-ai-paste", "clipboard-paste", t("sim.ai.paste"), t("sim.ai.pasteHelp"), () => void this.pasteYaml());
 	}

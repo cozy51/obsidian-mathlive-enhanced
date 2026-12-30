@@ -634,8 +634,12 @@ test.describe("working with an AI", () => {
 	const notice = (page, text) => expect(page.locator(".notice", { hasText: text }).last()).toBeVisible();
 	const value = (page) => editor(page).locator(".mle-sim-preview .mle-sim-result-row.is-main .mle-sim-result-value");
 	const confirm = (page) => page.locator(".modal.mle-confirm-modal");
+	const dialog = (page) => page.locator(".modal.mle-ai-request-modal");
+	const request = (page) => dialog(page).locator("textarea");
+	const inDialog = (page, name) => dialog(page).locator(`.mle-ai-request-${name}`);
 
 	async function openYaml(page, obsidian, command, text) {
+		await page.evaluate(() => ["new", "fix"].forEach((kind) => window.app.saveLocalStorage(`mathlive-enhanced-ai-request-${kind}`, null)));
 		await openNote(page, obsidian, text);
 		if (command === "new-simulation") {
 			await placeCursor(page, "行", 1);
@@ -650,11 +654,14 @@ test.describe("working with an AI", () => {
 		await openYaml(page, obsidian, "new-simulation", "行\n");
 		await expect(editor(page).locator(".mle-sim-ai-button")).toHaveText(["AI用コンテキストをコピー", "AI修正用コンテキストをコピー", "YAMLを貼り付け"]);
 		await press(page, "copy");
+		await request(page).fill("ばねの伸びと力の関係を見たい。\n伸びは 0〜30 mm。");
+		await inDialog(page, "copy").click();
 		await notice(page, "AI用コンテキストをコピーしました");
+		await expect(dialog(page)).toHaveCount(0);
 		const version = await page.evaluate((id) => window.app.plugins.manifests[id].version, PLUGIN_ID);
 		const context = await clipboard(page);
 		expect(context).toContain(`MathLive Enhanced ${version}`);
-		expect(context).toContain("ユーザーの要求(作りたい内容)");
+		expect(context.endsWith("ユーザーの要求(作りたい内容)\n\nばねの伸びと力の関係を見たい。\n伸びは 0〜30 mm。\n")).toBe(true);
 		// Pasting the context itself changes nothing.
 		const before = await area(page).inputValue();
 		await press(page, "paste");
@@ -682,6 +689,89 @@ test.describe("working with an AI", () => {
 		expect(await noteText(page)).toContain(`\`\`\`simulation\n${HOOKE.replace("default: 12", "default: 5")}\n\`\`\``);
 	});
 
+	test("the request is asked for, kept for each kind, cleared, and not lost when copying fails", async ({ page, obsidian }) => {
+		await openYaml(page, obsidian, "edit-simulation", block(NAPIER));
+		await clipboard(page, "もとの内容");
+		await press(page, "copy");
+		await expect(dialog(page).locator(".modal-title")).toHaveText("AI用コンテキストの作成");
+		await expect(dialog(page)).toContainText("作りたいシミュレーション");
+		await expect(request(page)).toHaveAttribute("placeholder", /片持ち梁の先端荷重/);
+		await expect(request(page)).toBeFocused();
+		// Nothing to copy yet.
+		await expect(inDialog(page, "copy")).toBeDisabled();
+		await expect(inDialog(page, "clear")).toBeDisabled();
+		await page.keyboard.type("  ");
+		await page.keyboard.press("Control+Enter");
+		await expect(inDialog(page, "copy")).toBeDisabled();
+		await expect(dialog(page)).toHaveCount(1);
+		expect(await clipboard(page)).toBe("もとの内容");
+
+		// Enter alone is a new line; a long text can be pasted.
+		const long = `片持ち梁\nたわみ\n${"条件を詳しく書く。".repeat(2000)}`;
+		await clipboard(page, long);
+		await page.keyboard.press("ControlOrMeta+a");
+		await page.keyboard.press("ControlOrMeta+v");
+		await expect(request(page)).toHaveValue(long);
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("以上");
+		await expect(request(page)).toHaveValue(`${long}\n以上`);
+		await request(page).fill("片持ち梁のたわみを、荷重と長さを変えながら確認したい。\n材質は鋼とアルミを比べたい。");
+		await dialog(page).screenshot({ path: path.join(SHOTS, "light-simulation-ai-request.png") });
+
+		// Copying fails: the text stays.
+		const kept = await request(page).inputValue();
+		await page.evaluate(() => {
+			window.mleWrite = navigator.clipboard.writeText;
+			navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+			window.mleError = console.error;
+			console.error = () => {};
+		});
+		try {
+			await inDialog(page, "copy").click();
+			await notice(page, "クリップボードにコピーできませんでした");
+			await expect(request(page)).toHaveValue(kept);
+		} finally {
+			await page.evaluate(() => {
+				delete navigator.clipboard.writeText;
+				if (navigator.clipboard.writeText !== window.mleWrite) {
+					navigator.clipboard.writeText = window.mleWrite;
+				}
+				console.error = window.mleError;
+			});
+		}
+		// Escape closes only this window; the text is there again, also in another editor window.
+		await request(page).focus();
+		await page.keyboard.press("Escape");
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(area(page)).toHaveValue(NAPIER);
+		await press(page, "fix");
+		await expect(dialog(page).locator(".modal-title")).toHaveText("AI修正用コンテキストの作成");
+		await expect(request(page)).toHaveValue("");
+		await request(page).fill("基準線を追加");
+		await inDialog(page, "cancel").click();
+		await editor(page).locator(".mle-sim-editor-buttons button", { hasText: "キャンセル" }).click();
+		// Asking the AI changed nothing, so closing doesn't ask.
+		await expect(editor(page)).toHaveCount(0);
+		await runCommand(page, "edit-simulation");
+		await tab(page, "YAML");
+		await press(page, "copy");
+		await expect(request(page)).toHaveValue(kept);
+		await inDialog(page, "clear").click();
+		await expect(request(page)).toHaveValue("");
+		await expect(request(page)).toBeFocused();
+		await expect(inDialog(page, "copy")).toBeDisabled();
+		await page.keyboard.press("Escape");
+		await press(page, "copy");
+		await expect(request(page)).toHaveValue("");
+		await page.keyboard.press("Escape");
+		await press(page, "fix");
+		await expect(request(page)).toHaveValue("基準線を追加");
+		// Kept on this device only, not in the settings.
+		expect(await page.evaluate((id) => JSON.stringify(window.app.plugins.plugins[id].settings), PLUGIN_ID)).not.toContain("基準線を追加");
+		await inDialog(page, "clear").click();
+		await inDialog(page, "cancel").click();
+	});
+
 	test("replacing asks first, and mistakes are shown and handed on", async ({ page, obsidian }) => {
 		const text = `秘密のメモ\n\n${block(NAPIER)}`;
 		await openYaml(page, obsidian, "edit-simulation", text);
@@ -699,12 +789,17 @@ test.describe("working with an AI", () => {
 		await expect(editor(page).locator(".mle-sim-editor-unknown")).toContainText("graph3d");
 
 		await press(page, "fix");
+		await expect(dialog(page)).toContainText("修正・改善したい内容");
+		await request(page).fill("変数を直し、基準線を追加して");
+		await page.keyboard.press("Control+Enter");
 		await notice(page, "AI修正用コンテキストをコピーしました");
 		const context = await clipboard(page);
 		expect(context).toContain(bad);
 		expect(context).toContain("- 2 行目: 数式で使われている変数が定義されていません: z");
 		expect(context).toContain("graph3d");
 		expect(context).not.toContain("秘密のメモ");
+		expect(context.endsWith("ユーザーの要求(修正したい内容)\n\n変数を直し、基準線を追加して\n")).toBe(true);
+		await expect(area(page)).toHaveValue(bad);
 
 		// The corrected answer, pasted into the box by hand.
 		await clipboard(page, answer(HOOKE));

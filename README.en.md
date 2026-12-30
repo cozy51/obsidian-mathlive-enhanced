@@ -95,7 +95,7 @@ display: {error: true, relativeError: true, precision: 9}
 - Or run **Create a simulation** (a form with a live preview) or **Insert a simulation template**.
 - Moving a slider never changes the note; only **Save current values as starting values** and the editor window do.
 - Formulas are read by the plugin's own parser: no `eval`, no network.
-- **Have an AI write it**: in the editor window's YAML tab, **Copy context for AI**, paste it into any AI chat with what you want, then **Paste YAML** with the answer. **Copy context for AI fixes** adds the current YAML and its errors. The plugin sends nothing and needs no API key.
+- **Have an AI write it**: in the editor window's YAML tab, press **Copy context for AI**, write what you want and copy, paste it into any AI chat and send it, then **Paste YAML** with the answer. **Copy context for AI fixes** asks what to change and adds the current YAML and its errors. The plugin sends nothing and needs no API key.
 - All settings and functions: [YAML specification](docs/simulation-yaml.md) (Japanese); use: section 6 of the [user manual](docs/user-manual.md#6-シミュレーション) (Japanese). Working examples: [docs/samples/simulation.md](docs/samples/simulation.md).
 
 Commands (all can get hotkeys): Insert formula, Insert a formula for calculation, Create a simulation, Edit simulation, Insert a simulation template, Insert inline formula, Insert block formula, Edit formula at cursor, Open formula templates, Open favorite formulas, Add formula at cursor to favorites, Copy LaTeX of formula at cursor, Switch formula at cursor between inline and block, Duplicate formula at cursor, Delete formula at cursor, Show formulas as raw LaTeX / as editors, Help.
@@ -113,7 +113,7 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (252, of which 101 for simulations) and UI tests (89, of which 21 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (254, of which 103 for simulations) and UI tests (90, of which 22 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 
