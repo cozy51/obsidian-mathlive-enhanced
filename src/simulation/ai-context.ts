@@ -104,6 +104,8 @@ function fenced(source: string, info = "yaml"): string {
 
 export interface AiContextOptions {
 	version: string;
+	// What the user wants, in their own words.
+	request: string;
 }
 
 export interface AiFixOptions extends AiContextOptions {
@@ -146,7 +148,7 @@ function build(sections: [Bilingual, string][]): string {
 
 const list = (texts: string[]) => (texts.length > 0 ? texts.map((text) => `- ${text}`).join("\n") : `- ${say(["なし", "none"])}`);
 
-function context({ version }: AiContextOptions, fix: AiFixOptions | null): string {
+function context({ version, request }: AiContextOptions, fix: AiFixOptions | null): string {
 	const about = say([
 		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーションに対応する。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
 		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, and animate a variable. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
@@ -165,9 +167,7 @@ function context({ version }: AiContextOptions, fix: AiFixOptions | null): strin
 		[["正常な YAML の記述例", "Working examples"], yamlExamples()],
 		[["出力形式と制約事項", "Form of the answer"], output()],
 		...given,
-		fix
-			? [["ユーザーの要求(修正したい内容)", "The user's request (what to change)"], say(["(ここに修正・追加したい内容を書いてください。空欄ならエラーと警告だけを直します)", "(Write what to change or add here. If left empty, only the errors and warnings are put right.)"])]
-			: [["ユーザーの要求(作りたい内容)", "The user's request (what to make)"], say(["(ここに作りたいシミュレーションを書いてください。例: 片持ち梁の先端のたわみを、荷重と長さを変えながら確認したい)", "(Write the simulation you want here. For example: the deflection at the end of a cantilever while load and length change.)"])],
+		[fix ? ["ユーザーの要求(修正したい内容)", "The user's request (what to change)"] : ["ユーザーの要求(作りたい内容)", "The user's request (what to make)"], request.trim()],
 	]);
 }
 

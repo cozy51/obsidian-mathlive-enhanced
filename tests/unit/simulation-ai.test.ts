@@ -18,9 +18,21 @@ afterEach(() => setLanguage("en"));
 const HOOKE = "title: フックの法則\nformula: F = k*x\nvariables:\n  k: {min: 1, max: 50, default: 12}\n  x: {min: 0, max: 30, default: 10}";
 const fence = (yaml: string, info = "yaml") => `\`\`\`${info}\n${yaml}\n\`\`\``;
 
+const REQUEST = "片持ち梁のたわみを確認したい。\n\n- 荷重: 0〜500 N\n- 材質: 鋼";
+
 describe("the context for an AI", () => {
+	it.each(["ja", "en"] as const)("ends with the request as it was written, and leaves nothing to fill in (%s)", (language) => {
+		setLanguage(language);
+		const fix = aiFixContext({ version: "1", request: `\n${REQUEST}\n\n`, source: HOOKE, errors: [], warnings: [] });
+		for (const [text, number] of [[aiContext({ version: "1", request: `\n${REQUEST}\n\n` }), 7], [fix, 9]] as const) {
+			expect(text.slice(text.lastIndexOf("\n## ")).split("\n").slice(3).join("\n")).toBe(`${REQUEST}\n`);
+			expect(text).toMatch(new RegExp(`\\n## ${number}\\. .*\\n\\n片持ち梁`));
+			expect(text).not.toMatch(/書いてください|Write (?:the simulation|what)/);
+		}
+	});
+
 	it("has the seven parts in order, the version, and stands alone", () => {
-		const text = aiContext({ version: "9.8.7" });
+		const text = aiContext({ version: "9.8.7", request: REQUEST });
 		expect(text.match(/^## .*$/gm)).toEqual([
 			"## 1. AI への指示",
 			"## 2. プラグインの概要とバージョン",
@@ -36,7 +48,7 @@ describe("the context for an AI", () => {
 	});
 
 	it("lists every setting and function the plugin reads", () => {
-		const text = aiContext({ version: "1" });
+		const text = aiContext({ version: "1", request: REQUEST });
 		for (const section of SECTIONS) {
 			for (const key of Object.keys(SPEC[section])) {
 				expect(text).toContain(`| \`${key}\` |`);
@@ -49,7 +61,7 @@ describe("the context for an AI", () => {
 
 	it.each(["ja", "en"] as const)("gives only examples without any problem (%s)", (language) => {
 		setLanguage(language);
-		const blocks = Array.from(aiContext({ version: "1" }).matchAll(/```yaml\n([\s\S]*?)\n```/g), (match) => match[1]);
+		const blocks = Array.from(aiContext({ version: "1", request: REQUEST }).matchAll(/```yaml\n([\s\S]*?)\n```/g), (match) => match[1]);
 		expect(blocks).toHaveLength(EXAMPLE_IDS.length);
 		for (const block of blocks) {
 			expect(diagnose(block)).toEqual({ errors: [], warnings: [] });
@@ -137,7 +149,7 @@ ${yamlExamples()}
 describe("the context for a fix", () => {
 	it("adds the YAML as it is, what is wrong with it, and nothing else", () => {
 		const source = "# メモ\nformula: k*z\nvariables:\n  k: {min: 5, max: 1}\ngraph:\n  color3d: true";
-		const text = aiFixContext({ version: "1", source, ...diagnose(source) });
+		const text = aiFixContext({ version: "1", request: REQUEST, source, ...diagnose(source) });
 		expect(text).toContain(`## 7. 現在の YAML\n\n\`\`\`yaml\n${source}\n\`\`\``);
 		const problems = text.slice(text.indexOf("## 8."), text.indexOf("## 9."));
 		expect(problems).toContain("4 行目: 変数「k」の範囲が正しくありません");
@@ -147,12 +159,12 @@ describe("the context for a fix", () => {
 	});
 
 	it("works without errors, and with YAML that can't be read", () => {
-		const fine = aiFixContext({ version: "1", source: HOOKE, ...diagnose(HOOKE) });
+		const fine = aiFixContext({ version: "1", request: REQUEST, source: HOOKE, ...diagnose(HOOKE) });
 		expect(fine).toContain("エラー:\n\n- なし\n\n警告:\n\n- なし");
 		const broken = "formula: [x";
 		expect(diagnose(broken).errors.length).toBeGreaterThan(0);
 		expect(diagnose("").errors.length).toBeGreaterThan(0);
-		expect(aiFixContext({ version: "1", source: "description: |\n  ```\n  x\n  ```", errors: [], warnings: [] })).toContain("````yaml\ndescription: |");
+		expect(aiFixContext({ version: "1", request: REQUEST, source: "description: |\n  ```\n  x\n  ```", errors: [], warnings: [] })).toContain("````yaml\ndescription: |");
 	});
 
 	it("warns when the starting values can't be calculated", () => {
@@ -185,7 +197,7 @@ describe("YAML pasted from an AI's answer", () => {
 		expect(pastedYaml(fence("a: 1"))).toEqual({ problem: "none" });
 		expect(pastedYaml(`${fence(HOOKE)}\n${fence(HOOKE.replace("12", "13"))}`)).toEqual({ problem: "several" });
 		// The copied context itself, before asking an AI.
-		expect(pastedYaml(aiContext({ version: "1" }))).toEqual({ problem: "several" });
+		expect(pastedYaml(aiContext({ version: "1", request: REQUEST }))).toEqual({ problem: "several" });
 	});
 
 	it("keeps broken YAML, so what is wrong can be shown", () => {

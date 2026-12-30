@@ -1025,6 +1025,51 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   min-height: 5em;
 }
 
+/* What an AI should make or change. */
+.modal.mle-ai-request-modal {
+  width: min(640px, calc(100vw - 16px));
+}
+
+.mle-ai-request-intro {
+  margin-top: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.mle-ai-request-label {
+  display: block;
+  font-weight: var(--font-semibold, 600);
+}
+
+.mle-ai-request-label textarea.mle-ai-request-text {
+  display: block;
+  width: 100%;
+  min-height: 6em;
+  max-height: 50vh;
+  margin-top: 6px;
+  padding: 8px 10px;
+  resize: vertical;
+  font-weight: var(--font-normal, 400);
+  line-height: var(--line-height-normal, 1.5);
+}
+
+.mle-ai-request-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: var(--size-4-4, 16px);
+}
+
+.mle-ai-request-buttons .mle-ai-request-clear {
+  margin-inline-end: auto;
+}
+
+.mle-ai-request-buttons button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Confirm dialogs. */
 .mle-confirm-modal .modal-button-container {
   margin-top: var(--size-4-4, 16px);

@@ -96,6 +96,7 @@ src/
     sim-graph.ts             SVG のグラフ(外部ライブラリなし)
     sim-text.ts              計算できない理由などの文言
     sim-block.ts             コードブロックの登録、値の記憶、ノートへの書き込み(Obsidian 依存)
+    ai-request-modal.ts      AI への要求の入力とコピー(入力内容は端末内に保持)
     sim-editor-modal.ts      作成・編集ウィンドウ
     sim-templates-modal.ts   シミュレーションテンプレートの一覧
 tests/

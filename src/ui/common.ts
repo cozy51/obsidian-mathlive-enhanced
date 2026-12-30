@@ -120,13 +120,16 @@ export function clearPreviewCache() {
 	previewCache.clear();
 }
 
-export async function copyText(text: string, message = t("notice.latexCopied")) {
+// True when it was copied.
+export async function copyText(text: string, message = t("notice.latexCopied")): Promise<boolean> {
 	try {
 		await navigator.clipboard.writeText(text);
 		new Notice(message);
+		return true;
 	} catch (error) {
 		console.error("MathLive Enhanced: couldn't copy", error);
 		new Notice(t("notice.copyFailed"));
+		return false;
 	}
 }
 

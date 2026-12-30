@@ -137,6 +137,8 @@ test("no control sits flush against an edge that cuts it off", async ({ page, ob
 		if (command === "new-simulation") {
 			await page.locator(".mle-sim-editor-modal .mle-segmented button", { hasText: "YAML" }).click();
 			expect(await cut(), "YAML").toEqual([]);
+			await page.locator(".mle-sim-ai-copy").click();
+			expect(await cut(), "AI request").toEqual([]);
 		}
 	}
 	await resetApp(page, obsidian.defaults, "行\n");
