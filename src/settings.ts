@@ -1,9 +1,10 @@
 // Everything the plugin saves in its data.json: settings, favorites and the user's templates.
-// Formulas themselves are never stored here: they stay plain LaTeX in the notes.
+// Formulas and simulations themselves are never stored here: they stay as text in the notes.
 
 import type { LanguageSetting } from "./i18n";
 import type { Favorite } from "./favorites/store";
 import type { UserTemplate } from "./templates/store";
+import type { UserSimulation } from "./simulation/templates";
 import type { CalcDisplay } from "./calc/calc-block";
 import type { RoundingMode } from "./calc/format";
 
@@ -72,6 +73,7 @@ export interface PluginSettings {
 	userTemplates: UserTemplate[];
 	hiddenBuiltinTemplates: string[];
 	showBuiltinTemplates: boolean;
+	userSimulations: UserSimulation[];
 
 	// Calculation: what a formula with a calculation shows in the note, and how results are rounded.
 	calcDisplay: CalcDisplay;
@@ -141,6 +143,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
 	userTemplates: [],
 	hiddenBuiltinTemplates: [],
 	showBuiltinTemplates: true,
+	userSimulations: [],
 
 	calcDisplay: "full",
 	calcAlign: "center",

@@ -1,0 +1,550 @@
+// Simulations in the real app: pasted blocks that work at once, sliders, graphs and animation, the
+// editor window and templates, what is (and isn't) written to the note, and a clean end.
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, fileText, noteText, placeCursor, PLUGIN_ID, resetApp, runCommand, setMode, setSettings, test } from "./fixtures.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const SHOTS = process.env.SCREENSHOT_DIR ?? path.join(ROOT, "test-results", "screenshots");
+
+const NAPIER = `title: ネイピア数の収束
+description: 分割回数を増やすとネイピア数 e に近づく様子を確認する
+
+formula: (1+1/n)^n
+
+variables:
+  n:
+    label: 分割回数
+    min: 1
+    max: 1000000
+    default: 10
+    step: 1
+    scale: logarithmic
+    integer: true
+    presets: [1, 2, 5, 10, 100, 1000, 1000000]
+
+reference:
+  value: e
+  label: ネイピア数
+
+graph:
+  enabled: true
+  x: n
+  xScale: logarithmic
+  referenceLine: true
+  currentPoint: true
+
+display:
+  formula: true
+  result: true
+  error: true
+  relativeError: true
+  achievementRate: true
+  precision: 9`;
+
+const COMPOUND = `title: 分割複利と連続複利
+
+variables:
+  n:
+    label: 分割回数
+    min: 1
+    max: 365
+    default: 4
+    integer: true
+    scale: logarithmic
+  t:
+    label: 経過時間
+    min: 0
+    max: 1
+    default: 1
+    step: 0.01
+    unit: 年
+
+series:
+  - label: 分割複利
+    formula: 100*(1+1/n)^floor(n*t)
+    color: "#009688"
+    type: step
+  - label: 連続複利
+    formula: 100*exp(t)
+    color: "#F59E0B"
+    lineStyle: dashed
+
+graph:
+  x: t
+  currentPoint: true
+  xLabel: 経過時間
+  yLabel: 金額
+  yUnit: 円
+
+animation:
+  enabled: true
+  variable: t
+  duration: 5000`;
+
+const block = (yaml) => "```simulation\n" + yaml + "\n```\n";
+// The cursor starts on the first line: in a block there, Live Preview would show its source.
+const only = (yaml) => `冒頭\n\n${block(yaml)}`;
+const sims = (page, scope = ".workspace-leaf.mod-active .cm-content") => page.locator(`${scope} .mle-sim-block`);
+const result = (sim, index = 0) => sim.locator(".mle-sim-result-row.is-main .mle-sim-result-value, .mle-sim-result-table tbody .mle-sim-result-value:nth-child(2)").nth(index);
+const slider = (sim, name) => sim.locator(`.mle-sim-control[data-variable="${name}"] .mle-sim-slider`);
+const input = (sim, name) => sim.locator(`.mle-sim-control[data-variable="${name}"] .mle-sim-input`);
+
+async function slide(target, share) {
+	await target.evaluate((el, share) => {
+		el.value = String(Math.round(Number(el.max) * share));
+		el.dispatchEvent(new Event("input", { bubbles: true }));
+	}, share);
+}
+
+async function openNote(page, obsidian, text) {
+	// Values are kept while a note is open; each test starts afresh.
+	await resetApp(page, obsidian.defaults, "空\n");
+	await expect(page.locator(".cm-content .mle-sim-block")).toHaveCount(0);
+	await page.evaluate((id) => {
+		window.app.plugins.plugins[id].simulations.states.clear();
+		return true;
+	}, PLUGIN_ID);
+	await resetApp(page, obsidian.defaults, text);
+	await setSettings(page, { language: "ja" });
+}
+
+const editor = (page) => page.locator(".modal.mle-sim-editor-modal");
+
+test.describe("in the note", () => {
+	test("the pasted convergence example works at once", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, `# メモ\n\n${block(NAPIER)}\nあと\n`);
+		const sim = sims(page).first();
+		await expect(sim.locator(".mle-sim-title")).toHaveText("ネイピア数の収束");
+		await expect(result(sim)).toHaveText("2.593742460");
+		await expect(sim.locator(".mle-sim-formula math-field").first()).toBeVisible();
+		await expect(sim.locator(".mle-sim-curve path")).toHaveCount(1);
+		await expect(sim.locator(".mle-sim-reference")).toHaveCount(1);
+
+		const marker = sim.locator(".mle-sim-marker").first();
+		const before = Number(await marker.getAttribute("cx"));
+		await sim.locator(".mle-sim-preset", { hasText: /^1$/ }).click();
+		await expect(result(sim)).toHaveText("2.000000000");
+		await sim.locator(".mle-sim-preset", { hasText: "1000000" }).click();
+		await expect(result(sim)).toHaveText("2.718280469");
+		// Graph, slider, number and formula follow.
+		expect(Number(await marker.getAttribute("cx"))).toBeGreaterThan(before + 100);
+		await expect(input(sim, "n")).toHaveValue("1000000");
+		expect(await slider(sim, "n").evaluate((el) => el.value === el.max)).toBe(true);
+		await slide(slider(sim, "n"), 0.5);
+		await expect(input(sim, "n")).toHaveValue("1000");
+		await expect(result(sim)).toHaveText("2.716923932");
+
+		// Typed numbers: powers of ten and full-width digits; out of range goes to the limit.
+		for (const [typed, shown] of [["1e6", "1000000"], ["２０", "20"], ["-5", "1"], ["abc", "1"]]) {
+			await input(sim, "n").fill(typed);
+			await input(sim, "n").press("Enter");
+			await expect(input(sim, "n")).toHaveValue(shown);
+		}
+		await sim.locator(".mle-sim-reset").click();
+		await expect(result(sim)).toHaveText("2.593742460");
+		// None of it was written to the note.
+		expect(await noteText(page)).toBe(`# メモ\n\n${block(NAPIER)}\nあと\n`);
+	});
+
+	test("several formulas and variables; every block is its own", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, `冒頭\n\n${block(COMPOUND)}\n文\n\n${block(COMPOUND)}`);
+		await expect(sims(page)).toHaveCount(2);
+		const [first, second] = [sims(page).nth(0), sims(page).nth(1)];
+		await expect(result(first, 0)).toHaveText("244.1");
+		await expect(result(first, 1)).toHaveText("271.8");
+		await expect(first.locator(".mle-sim-legend-item")).toHaveCount(2);
+		const curve = await first.locator(".mle-sim-curve.is-step path").getAttribute("d");
+		await input(first, "n").fill("12");
+		await input(first, "n").press("Enter");
+		await expect(result(first, 0)).toHaveText("261.3");
+		// n is a parameter of the curve; t, on the axis, only moves the marker.
+		expect(await first.locator(".mle-sim-curve.is-step path").getAttribute("d")).not.toBe(curve);
+		await expect(result(second, 0)).toHaveText("244.1");
+		// Hiding a curve from the legend.
+		await first.locator(".mle-sim-legend-item").first().click();
+		await expect(first.locator(".mle-sim-curve")).toHaveCount(1);
+	});
+
+	test("a slider moves neither the cursor nor the scroll position", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, `先頭の行\n\n${"行\n\n".repeat(6)}${block(NAPIER)}\n${"行\n\n".repeat(30)}`);
+		await placeCursor(page, "先頭の行", 2);
+		const sim = sims(page).first();
+		await slider(sim, "n").scrollIntoViewIfNeeded();
+		const state = () =>
+			page.evaluate(() => {
+				const { editor } = window.app.workspace.activeEditor;
+				return { cursor: editor.getCursor(), top: Math.round(document.querySelector(".cm-scroller").scrollTop) };
+			});
+		await page.waitForTimeout(300);
+		const before = await state();
+		const box = await slider(sim, "n").boundingBox();
+		await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 8 });
+		await page.mouse.up();
+		await expect(input(sim, "n")).not.toHaveValue("10");
+		await page.keyboard.press("ArrowRight");
+		expect(await state()).toEqual(before);
+		await expect(sims(page).first()).toBeVisible();
+	});
+
+	test("works in the reading view and embedded in another note", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only(NAPIER));
+		await setMode(page, "preview");
+		const reading = sims(page, ".markdown-reading-view");
+		await expect(result(reading.first())).toHaveText("2.593742460");
+		await slide(slider(reading.first(), "n"), 1);
+		await expect(result(reading.first())).toHaveText("2.718280469");
+		await reading.first().locator(".mle-sim-reset").click();
+		await page.evaluate(async () => {
+			const { app } = window;
+			const file = app.vault.getAbstractFileByPath("Host.md") ?? (await app.vault.create("Host.md", "![[Test]]\n"));
+			await app.workspace.getLeaf(false).openFile(file, { state: { mode: "preview" } });
+			return true;
+		});
+		const embedded = sims(page, ".markdown-embed");
+		await expect(result(embedded.first())).toHaveText("2.593742460");
+		await slide(slider(embedded.first(), "n"), 0);
+		await expect(result(embedded.first())).toHaveText("2.000000000");
+	});
+
+	test("two panes of one note run independently", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only(NAPIER));
+		await page.evaluate(async () => {
+			const { app } = window;
+			const leaf = app.workspace.getLeaf("split");
+			await leaf.openFile(app.vault.getAbstractFileByPath("Test.md"), { state: { mode: "source", source: false } });
+			return true;
+		});
+		const all = page.locator(".cm-content .mle-sim-block");
+		await expect(all).toHaveCount(2);
+		await slide(slider(all.nth(0), "n"), 0);
+		await expect(result(all.nth(0))).toHaveText("2.000000000");
+		await expect(result(all.nth(1))).toHaveText("2.593742460");
+		// Each fits its pane.
+		for (const index of [0, 1]) {
+			expect(await all.nth(index).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+		}
+		await page.evaluate(() => {
+			window.app.workspace.activeLeaf.detach();
+			return true;
+		});
+	});
+
+	test("errors are explained in Japanese and break nothing", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, `冒頭\n\n${block("title: 壊れた例\nformula: a*x\nvariables:\n  x: 1")}\n${block("title: \"閉じていない")}\n${block("formula: 1/x\nvariables:\n  x: {min: -1, max: 1, default: 0}")}`);
+		await expect(sims(page)).toHaveCount(3);
+		await expect(sims(page).nth(0).locator(".mle-sim-problems")).toContainText("2 行目: 数式で使われている変数が定義されていません: a");
+		await expect(sims(page).nth(1).locator(".mle-sim-problems")).toContainText("閉じる記号");
+		await expect(result(sims(page).nth(2))).toContainText("ゼロで割");
+		await expect(sims(page).nth(2).locator(".mle-sim-curve path")).toHaveCount(1);
+	});
+
+	test("the animation plays, follows the slider, pauses and stops", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only(COMPOUND));
+		const sim = sims(page).first();
+		const value = async () => Number(await input(sim, "t").inputValue());
+		await sim.locator(".mle-sim-play").click();
+		// It starts at the end of the range, and so begins again from its start.
+		await expect.poll(async () => (await value()) > 0.05 && (await value()) < 0.9).toBe(true);
+		// Moving the slider by hand: it goes on from there.
+		await slide(slider(sim, "t"), 0.5);
+		await expect.poll(value).toBeGreaterThan(0.5);
+		await sim.locator(".mle-sim-play").click();
+		await expect(sim.locator(".mle-sim-play")).not.toHaveClass(/is-playing/);
+		await page.waitForTimeout(100);
+		const paused = await value();
+		await page.waitForTimeout(300);
+		expect(await value()).toBe(paused);
+		// Stop: back to the value before playing.
+		await sim.locator(".mle-sim-stop").click();
+		await expect(input(sim, "t")).toHaveValue("1");
+		expect(await noteText(page)).toBe(only(COMPOUND));
+	});
+
+	test("zoom, the readout under the pointer, and export of the graph", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only(COMPOUND));
+		const sim = sims(page).first();
+		const svg = sim.locator(".mle-sim-svg");
+		await svg.scrollIntoViewIfNeeded();
+		await svg.hover();
+		await expect(sim.locator(".mle-sim-tooltip")).toHaveClass(/is-visible/);
+		await expect(sim.locator(".mle-sim-tooltip-row")).toHaveCount(2);
+		const curve = await sim.locator(".mle-sim-curve.is-line path").getAttribute("d");
+		await sim.locator(".mle-sim-tool[aria-label='拡大']").click();
+		await expect(svg).toHaveClass(/is-zoomed/);
+		expect(await sim.locator(".mle-sim-curve.is-line path").getAttribute("d")).not.toBe(curve);
+		await svg.dblclick();
+		await expect(svg).not.toHaveClass(/is-zoomed/);
+
+		for (const kind of ["PNG", "SVG", "CSV"]) {
+			await sim.locator(".mle-sim-more").click();
+			await page.locator(".menu .menu-item", { hasText: kind }).click();
+			await expect(page.locator(".notice", { hasText: `.${kind.toLowerCase()}` })).toBeVisible();
+		}
+		const files = await page.evaluate(async () => {
+			const { adapter } = window.app.vault;
+			const read = async (kind) => {
+				const file = window.app.vault.getFiles().find((each) => each.extension === kind);
+				return { path: file.path, size: file.stat.size, text: kind === "png" ? "" : await adapter.read(file.path) };
+			};
+			const found = { png: await read("png"), svg: await read("svg"), csv: await read("csv") };
+			for (const { path } of Object.values(found)) {
+				await adapter.remove(path);
+			}
+			return found;
+		});
+		expect(files.png.size).toBeGreaterThan(5000);
+		expect(files.svg.text).toContain("分割複利と連続複利");
+		expect(files.svg.text).not.toMatch(/var\(|class=/);
+		expect(files.csv.text.split("\r\n")[0]).toContain("経過時間 [年],分割複利 [円],連続複利 [円]");
+		expect(files.csv.text.split("\r\n").length).toBeGreaterThan(200);
+	});
+
+	test("only “save current values” writes to the note", async ({ page, obsidian }) => {
+		const text = `前\n\n${block(COMPOUND)}\n後\n`;
+		await openNote(page, obsidian, text);
+		const sim = sims(page).first();
+		await input(sim, "n").fill("12");
+		await input(sim, "n").press("Enter");
+		await slide(slider(sim, "t"), 0.5);
+		await expect(input(sim, "t")).toHaveValue("0.5");
+		await sim.locator(".mle-sim-more").click();
+		await page.locator(".menu .menu-item", { hasText: "現在値を初期値として保存" }).click();
+		const expected = text.replace("default: 4", "default: 12").replace("default: 1\n", "default: 0.5\n");
+		await expect.poll(() => noteText(page)).toBe(expected);
+		await expect(input(sims(page).first(), "n")).toHaveValue("12");
+		// The same from the reading view, which has no editor.
+		await setMode(page, "preview");
+		const reading = sims(page, ".markdown-reading-view").first();
+		await slide(slider(reading, "t"), 1);
+		await reading.locator(".mle-sim-more").click();
+		await page.locator(".menu .menu-item", { hasText: "現在値を初期値として保存" }).click();
+		await expect.poll(() => fileText(page)).toBe(expected.replace("default: 0.5\n", "default: 1\n"));
+	});
+
+	test("folds, and keeps its values when Obsidian draws it again", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only(NAPIER));
+		await sims(page).first().locator(".mle-sim-fold").click();
+		await expect(sims(page).first().locator(".mle-sim-body")).toBeHidden();
+		await sims(page).first().locator(".mle-sim-fold").click();
+		await sims(page).first().locator(".mle-sim-preset", { hasText: /^100$/ }).click();
+		await expect(result(sims(page).first())).toHaveText("2.704813829");
+		await setSettings(page, { language: "en" });
+		await expect(sims(page).first().locator(".mle-sim-reset")).toHaveText("Reset");
+		await expect(input(sims(page).first(), "n")).toHaveValue("100");
+	});
+
+	test("nothing goes on after the note is closed or the plugin turned off", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only(COMPOUND));
+		const running = () =>
+			page.evaluate(
+				() =>
+					new Promise((resolve) => {
+						// Counts the animation frames asked for in a while.
+						const original = window.requestAnimationFrame;
+						let count = 0;
+						window.requestAnimationFrame = (callback) => {
+							if (/player/.test(String(callback)) || /last/.test(String(callback))) {
+								count += 1;
+							}
+							return original.call(window, callback);
+						};
+						setTimeout(() => {
+							window.requestAnimationFrame = original;
+							resolve(count);
+						}, 400);
+					})
+			);
+		await sims(page).first().locator(".mle-sim-play").click();
+		expect(await running()).toBeGreaterThan(3);
+		await page.evaluate(async () => {
+			const { app } = window;
+			const file = app.vault.getAbstractFileByPath("Other.md") ?? (await app.vault.create("Other.md", "別のノート\n"));
+			await app.workspace.getLeaf(false).openFile(file);
+			return true;
+		});
+		await expect(page.locator(".mle-sim-block")).toHaveCount(0);
+		expect(await running()).toBe(0);
+
+		await openNote(page, obsidian, only(COMPOUND));
+		await sims(page).first().locator(".mle-sim-play").click();
+		expect(await running()).toBeGreaterThan(3);
+		await page.evaluate(async (id) => {
+			await window.app.plugins.disablePlugin(id);
+			return true;
+		}, PLUGIN_ID);
+		await expect(page.locator(".mle-sim")).toHaveCount(0);
+		expect(await running()).toBe(0);
+		await page.evaluate(async (id) => {
+			await window.app.plugins.enablePlugin(id);
+			return true;
+		}, PLUGIN_ID);
+		await expect.poll(() => page.evaluate((id) => Boolean(window.app.plugins.plugins[id]?.simulationTemplates), PLUGIN_ID)).toBe(true);
+	});
+
+	test("stays offline", async ({ obsidian }) => {
+		expect(obsidian.requests.filter((url) => !/obsidian\.md|google|gvt1/.test(url))).toEqual([]);
+	});
+});
+
+test.describe("making and editing", () => {
+	test("a new simulation from the form", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, "最初の行\n\n最後の行\n");
+		await placeCursor(page, "最初の行", 4);
+		await runCommand(page, "new-simulation");
+		const modal = editor(page);
+		await expect(modal).toBeVisible();
+		const section = (key) => modal.locator(`.mle-sim-section[data-section="${key}"]`);
+		await section("basic").locator("input[type=text]").first().fill("ばね");
+		// The text form and MathLive's field follow each other.
+		await modal.locator("[data-formula='main'] .mle-sim-formula-field > input").fill("F = k*x");
+		await expect.poll(() => modal.locator("[data-formula='main'] math-field").evaluate((field) => field.value)).toMatch(/^F=k\s*\\?,?\s*x$/);
+		// k isn't defined yet: one click adds it.
+		await section("variables").locator(".mle-sim-missing-name").click();
+		await expect(section("variables").locator("tbody[data-variable='k']")).toHaveCount(1);
+		const row = section("variables").locator("tbody[data-variable='k'] tr").first();
+		await row.locator("input").nth(1).fill("ばね定数");
+		await row.locator("input").nth(4).fill("5");
+		await row.locator("input").nth(6).fill("N/mm");
+		// The unused variable a goes, and k moves up.
+		await section("variables").locator("tbody[data-variable='a'] [aria-label='削除']").click();
+		await section("variables").locator("tbody[data-variable='k'] [aria-label='上へ移動']").click();
+		await expect(modal.locator(".mle-sim-preview .mle-sim-result-row.is-main .mle-sim-result-value")).toHaveText("5");
+		await modal.locator(".mle-sim-save").click();
+		await expect(modal).toHaveCount(0);
+		const text = await noteText(page);
+		expect(text).toMatch(/^最初の行\n\n```simulation\ntitle: ばね\nformula: F = k\*x\n/);
+		expect(text.indexOf("  k:")).toBeLessThan(text.indexOf("  x:"));
+		expect(text).toMatch(/```\n\n最後の行\n$/);
+		await expect(sims(page).first().locator(".mle-sim-title")).toHaveText("ばね");
+	});
+
+	test("editing keeps comments, order and unknown settings", async ({ page, obsidian }) => {
+		const yaml = `# 自分用のメモ\ntitle: 試験 # 仮の名前\nformula: a*x^2\nvariables:\n  x: {min: 0, max: 10, default: 2}\n  a:\n    default: 3 # 係数\n    myTag: 残す\nfuture:\n  setting: 1`;
+		await openNote(page, obsidian, only(yaml));
+		await sims(page).first().locator(".mle-sim-edit").click();
+		const modal = editor(page);
+		await expect(modal.locator(".mle-sim-editor-unknown")).toContainText("future");
+		await modal.locator("tbody[data-variable='a'] tr").first().locator("input").nth(4).fill("4");
+		await modal.locator(".mle-sim-save").click();
+		await expect(modal).toHaveCount(0);
+		await expect.poll(() => noteText(page)).toBe(only(yaml.replace("default: 3", "default: 4")));
+		await expect(result(sims(page).first())).toHaveText("16");
+
+		// The command edits the note's only simulation from anywhere; YAML and form show the same.
+		await runCommand(page, "edit-simulation");
+		await modal.locator(".mle-segmented button[data-value='yaml']").click();
+		const area = modal.locator(".mle-sim-yaml");
+		await expect(area).toHaveValue(yaml.replace("default: 3", "default: 4"));
+		await area.fill(yaml.replace("title: 試験", "title: 本番"));
+		await modal.locator(".mle-segmented button[data-value='form']").click();
+		await expect(modal.locator(".mle-sim-section[data-section='basic'] input[type=text]").first()).toHaveValue("本番");
+		// Unsaved changes are asked about.
+		await modal.locator(".modal-title").click();
+		await page.keyboard.press("Escape");
+		await page.locator(".mle-confirm-modal button.mod-warning").click();
+		await expect(modal).toHaveCount(0);
+		expect(await noteText(page)).toContain("title: 試験");
+	});
+
+	test("typing in MathLive's field changes the definition", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only("formula: x^2\nvariables:\n  x: {min: 1, max: 10, default: 4}"));
+		await sims(page).first().locator(".mle-sim-edit").click();
+		const modal = editor(page);
+		await modal.locator("[data-formula='main'] math-field").evaluate((field) => {
+			field.focus();
+			field.executeCommand("selectAll");
+			field.insert("\\frac{\\sqrt{x}}{2}");
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await expect(modal.locator("[data-formula='main'] .mle-sim-formula-field > input")).toHaveValue("sqrt(x)/2");
+		await modal.locator(".mle-sim-save").click();
+		await expect.poll(() => noteText(page)).toContain("formula: sqrt(x)/2\n");
+		await expect(result(sims(page).first())).toHaveText("1");
+	});
+
+	test("templates: insert, save one's own, edit and delete it", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, "文\n");
+		await runCommand(page, "insert-simulation-template");
+		const modal = page.locator(".mle-sim-templates-modal");
+		await expect(modal.locator(".mle-template-row")).toHaveCount(19);
+		// Every template runs.
+		for (const row of await modal.locator(".mle-template-row").all()) {
+			await row.click();
+			await expect(modal.locator(".mle-sim-result-value").first()).toHaveText(/\d/);
+			await expect(modal.locator(".mle-sim-curve").first()).toBeAttached();
+			await expect(modal.locator(".mle-sim-problems")).toHaveCount(0);
+		}
+		await modal.locator(".mle-search").fill("片持ち梁");
+		await modal.locator(".mle-insert-button").click();
+		await expect(sims(page).first().locator(".mle-sim-title")).toHaveText("片持ち梁のたわみ");
+
+		await sims(page).first().locator(".mle-sim-more").click();
+		await page.locator(".menu .menu-item", { hasText: "テンプレートとして登録" }).click();
+		await runCommand(page, "insert-simulation-template");
+		await modal.locator(".mle-category-tab[data-category='custom']").click();
+		await expect(modal.locator(".mle-template-row")).toHaveCount(1);
+		await modal.locator(".mle-detail-more [aria-label='編集']").click();
+		await editor(page).locator(".mle-sim-section[data-section='basic'] input[type=text]").first().fill("自分の梁");
+		await editor(page).locator(".mle-sim-save").click();
+		await expect(modal.locator(".mle-template-row")).toHaveText(/自分の梁/);
+		await modal.locator(".mle-detail-more [aria-label='削除']").click();
+		await page.locator(".mle-confirm-modal button.mod-warning").click();
+		await expect(modal.locator(".mle-template-row")).toHaveCount(0);
+	});
+});
+
+test("simulations look right in both themes, wide and narrow", async ({ page, obsidian }) => {
+	await openNote(page, obsidian, only(COMPOUND));
+	// Room for the wide layout.
+	await page.evaluate(() => {
+		window.app.workspace.leftSplit.collapse();
+		window.app.vault.setConfig("readableLineLength", false);
+		return true;
+	});
+	for (const theme of ["moonstone", "obsidian"]) {
+		await page.evaluate((theme) => {
+			window.app.changeTheme(theme);
+			return true;
+		}, theme);
+		for (const width of ["narrow", "wide"]) {
+			const sim = sims(page).first();
+			await sim.evaluate((el, width) => {
+				el.setCssStyles({ width: width === "narrow" ? "420px" : "" });
+			}, width);
+			await page.waitForTimeout(300);
+			const layout = await sim.evaluate((el) => {
+				const side = el.querySelector(".mle-sim-side").getBoundingClientRect();
+				const graph = el.querySelector(".mle-sim-graph").getBoundingClientRect();
+				return { beside: graph.left >= side.right, fits: el.scrollWidth <= el.clientWidth + 1, curve: getComputedStyle(el.querySelector(".mle-sim-axis-title")).fill, background: getComputedStyle(el).backgroundColor };
+			});
+			expect(layout.beside).toBe(width === "wide");
+			expect(layout.fits).toBe(true);
+			expect(layout.curve).not.toBe(layout.background);
+			await sim.screenshot({ path: path.join(SHOTS, `${theme === "obsidian" ? "dark" : "light"}-simulation-${width}.png`) });
+		}
+	}
+	await page.evaluate(() => {
+		window.app.changeTheme("moonstone");
+		window.app.workspace.leftSplit.expand();
+		window.app.vault.setConfig("readableLineLength", true);
+		return true;
+	});
+	await sims(page).first().locator(".mle-sim-edit").click();
+	await expect(editor(page).locator(".mle-sim-curve")).toHaveCount(2);
+	await page.waitForTimeout(500);
+	await page.screenshot({ path: path.join(SHOTS, "light-simulation-editor.png") });
+	await page.keyboard.press("Escape");
+	await expect(editor(page)).toHaveCount(0);
+	await runCommand(page, "insert-simulation-template");
+	await page.locator(".mle-sim-templates-modal .mle-template-row[data-id='damped']").click();
+	await page.waitForTimeout(500);
+	await page.screenshot({ path: path.join(SHOTS, "light-simulation-templates.png") });
+	// Long formulas scroll by themselves, not the whole preview.
+	const wide = await page.locator(".mle-sim-templates-modal").evaluate((el) =>
+		[...el.querySelectorAll("*")].filter((each) => /auto|scroll/.test(getComputedStyle(each).overflowX) && each.scrollWidth > each.clientWidth + 1).map((each) => each.className)
+	);
+	expect(wide).toEqual([expect.stringContaining("mle-sim-substitution")]);
+});
