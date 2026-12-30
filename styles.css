@@ -1622,7 +1622,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 /* ------------------------------------------------------------------ simulations */
 
-/* Obsidian's own colours, spacing and controls; the only colours of its own are the curves'. The
+/* Obsidian's own colours, spacing and controls; the only colours of its own are the curves' and the result's. The
    series colours are told apart by people with colour-vision deficiencies too, and every curve also
    has a name in the legend. */
 .mle-sim {
@@ -1634,6 +1634,12 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   --mle-sim-series-6: #008a17;
   --mle-sim-series-7: #6a4ce2;
   --mle-sim-series-8: #ec4647;
+  --mle-sim-result: #00692a;
+  --mle-sim-fill-color: var(--mle-sim-series-1);
+  /* Soft lines and surfaces from the text's own colour: a theme's border colour may be black. */
+  --mle-sim-hairline: rgba(var(--mono-rgb-100, 128, 128, 128), 0.1);
+  --mle-sim-soft: rgba(var(--mono-rgb-100, 128, 128, 128), 0.055);
+  --mle-sim-soft-hover: rgba(var(--mono-rgb-100, 128, 128, 128), 0.1);
   container: mle-sim / inline-size;
   position: relative;
   color: var(--text-normal);
@@ -1651,14 +1657,18 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   --mle-sim-series-6: #0aac23;
   --mle-sim-series-7: #9887ef;
   --mle-sim-series-8: #eb6263;
+  --mle-sim-result: #4cc97c;
+  --mle-sim-soft: rgba(var(--mono-rgb-100, 128, 128, 128), 0.08);
+  --mle-sim-soft-hover: rgba(var(--mono-rgb-100, 128, 128, 128), 0.14);
 }
 
 .mle-sim-block {
   margin: var(--p-spacing, 1rem) 0;
-  padding: var(--size-4-3, 12px) var(--size-4-4, 16px);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m, 8px);
+  padding: 16px 20px 20px;
+  border: 1px solid var(--mle-sim-hairline);
+  border-radius: 18px;
   background: var(--background-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 20px rgba(0, 0, 0, 0.035);
 }
 
 /* Live Preview: the simulation has its own frame, and its pencil and menu stand clear of
@@ -1682,6 +1692,11 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .cm-preview-code-block.cm-lang-simulation > .embed-actions {
   top: 12px;
   inset-inline-end: 12px;
+}
+
+.mle-sim button.clickable-icon {
+  border: none;
+  box-shadow: none;
 }
 
 .mle-sim .clickable-icon[disabled] {
@@ -1723,7 +1738,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .mle-sim-body {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-3, 12px);
+  gap: var(--size-4-4, 16px);
   margin-top: var(--size-4-1, 4px);
 }
 
@@ -1775,7 +1790,12 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   column-gap: 0.35em;
+}
+
+.mle-sim-formula-label + .mle-sim-formula-math {
+  justify-content: flex-start;
 }
 
 .mle-sim-formula-issue {
@@ -1849,7 +1869,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .mle-sim-controls {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-3, 12px);
+  gap: var(--size-4-4, 16px);
 }
 
 @container mle-sim (min-width: 520px) and (max-width: 759px) {
@@ -1880,6 +1900,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   align-items: baseline;
   gap: 2px 6px;
   min-width: 0;
+  font-weight: var(--font-medium, 500);
   font-size: var(--font-ui-small);
 }
 
@@ -1893,8 +1914,9 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .mle-sim-badge {
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--background-modifier-hover);
+  background: var(--mle-sim-soft);
   color: var(--text-muted);
+  font-weight: var(--font-normal, 400);
   font-size: var(--font-ui-smaller);
 }
 
@@ -1902,17 +1924,35 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
+  font-weight: var(--font-semibold, 600);
   font-variant-numeric: tabular-nums;
 }
 
+/* Reads as a plain value until it is pointed at. */
 .mle-sim input.mle-sim-input {
   width: 7em;
-  height: 26px;
+  height: 28px;
   padding: 0 6px;
-  font-size: var(--font-ui-small);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  font-weight: inherit;
+  font-size: var(--font-ui-medium, 15px);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  transition: background-color 120ms;
+}
+
+.mle-sim input.mle-sim-input:hover {
+  background: var(--mle-sim-soft);
+}
+
+.mle-sim input.mle-sim-input:focus {
+  border-color: var(--mle-sim-fill-color);
+  background: var(--background-primary);
+  box-shadow: none;
 }
 
 .mle-sim-input.is-invalid,
@@ -1925,37 +1965,93 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   font-size: var(--font-ui-small);
 }
 
-.mle-sim input.mle-sim-slider {
+/* A thick rail with a round white knob; the rail is coloured up to the knob. */
+.mle-sim input[type="range"].mle-sim-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
   width: 100%;
-  margin: 6px 0;
+  height: 26px;
+  margin: 4px 0;
+  padding: 0 3px;
+  border: none;
+  border-radius: 999px;
+  outline: none;
+  background:
+    linear-gradient(var(--mle-sim-fill-color), var(--mle-sim-fill-color)) 0 0 / calc(13px + (100% - 26px) * var(--mle-sim-share, 0)) 100% no-repeat,
+    var(--mle-sim-soft-hover);
+  box-shadow: none;
+  cursor: pointer;
   touch-action: pan-y;
+}
+
+.mle-sim input[type="range"].mle-sim-slider::-webkit-slider-runnable-track {
+  height: 26px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mle-sim input[type="range"].mle-sim-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  position: static;
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  cursor: grab;
+  transition: transform 140ms cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+.mle-sim input[type="range"].mle-sim-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+.mle-sim input[type="range"].mle-sim-slider:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.25);
+}
+
+.mle-sim input[type="range"].mle-sim-slider:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--mle-sim-fill-color);
 }
 
 .mle-sim-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
 
 .mle-sim button.mle-sim-preset {
   height: auto;
-  padding: 1px 8px;
-  border: 1px solid var(--background-modifier-border);
-  background: transparent;
+  padding: 3px 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--mle-sim-soft);
   box-shadow: none;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
+  transition: background-color 120ms, transform 120ms;
 }
 
 .mle-sim button.mle-sim-preset:hover {
-  background: var(--background-modifier-hover);
+  background: var(--mle-sim-soft-hover);
+  box-shadow: none;
   color: var(--text-normal);
 }
 
+.mle-sim button:is(.mle-sim-preset, .mle-sim-reset, .mle-sim-play):active {
+  transform: scale(0.94);
+}
+
 .mle-sim button.mle-sim-preset.is-active {
-  border-color: var(--interactive-accent);
-  color: var(--text-normal);
+  background: var(--text-normal);
+  color: var(--background-primary);
 }
 
 .mle-sim-playback {
@@ -1966,26 +2062,58 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 .mle-sim-playback .clickable-icon.is-active {
-  background: var(--background-modifier-hover);
-  color: var(--text-accent);
+  border-radius: 999px;
+  background: var(--mle-sim-soft);
+  color: var(--mle-sim-fill-color);
 }
 
 .mle-sim-playback .clickable-icon:not(.is-active).mle-sim-loop {
   opacity: 0.6;
 }
 
-.mle-sim .mle-sim-select {
-  height: 26px;
+.mle-sim select.mle-sim-select {
+  height: 30px;
+  border: none;
+  border-radius: 999px;
+  background-color: var(--mle-sim-soft);
+  box-shadow: none;
   max-width: 11em;
   font-size: var(--font-ui-smaller);
 }
 
 .mle-sim button.mle-sim-reset {
-  height: 26px;
+  height: 30px;
   margin-inline-start: auto;
   gap: 5px;
-  padding: 0 10px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--mle-sim-soft);
+  box-shadow: none;
   font-size: var(--font-ui-small);
+  transition: background-color 120ms, transform 120ms;
+}
+
+.mle-sim button.mle-sim-reset:hover {
+  background: var(--mle-sim-soft-hover);
+  box-shadow: none;
+}
+
+.mle-sim button.mle-sim-play {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background: var(--mle-sim-fill-color);
+  color: #ffffff;
+  transition: filter 120ms, transform 120ms;
+}
+
+.mle-sim button.mle-sim-play:hover {
+  background: var(--mle-sim-fill-color);
+  color: #ffffff;
+  filter: brightness(1.1);
 }
 
 .mle-sim-reset-icon {
@@ -1995,9 +2123,6 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 /* Results */
 .mle-sim-results {
-  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
-  border-radius: var(--radius-s, 4px);
-  background: var(--background-secondary);
   overflow-x: auto;
 }
 
@@ -2007,7 +2132,12 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   align-items: baseline;
   justify-content: space-between;
   gap: 0 var(--size-4-3, 12px);
+  padding: 5px 0;
   font-size: var(--font-ui-small);
+}
+
+.mle-sim-result-row:not(.is-main) {
+  border-top: 1px solid var(--mle-sim-hairline);
 }
 
 .mle-sim-result-label {
@@ -2019,16 +2149,21 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 .mle-sim-result-row.is-main {
-  font-size: var(--font-ui-medium, 15px);
+  flex-direction: column;
+  padding: 0 0 6px;
 }
 
 .mle-sim-result-row.is-main .mle-sim-result-value {
+  max-width: 100%;
+  color: var(--mle-sim-result);
   font-weight: var(--font-semibold, 600);
-  font-size: 1.35em;
+  font-size: clamp(26px, 6cqi, 36px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .mle-sim-result-value.is-issue {
-  color: var(--text-error, var(--color-red));
+  color: var(--text-error, var(--color-red)) !important;
   font-weight: var(--font-normal, 400) !important;
   font-size: var(--font-ui-small) !important;
 }
@@ -2041,11 +2176,16 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 .mle-sim .mle-sim-result-table :is(th, td) {
-  padding: 3px 0 3px 10px;
+  padding: 6px 0 6px 10px;
   border: none;
   background: transparent;
   text-align: right;
   white-space: nowrap;
+}
+
+.mle-sim .mle-sim-result-table tr + tr > td,
+.mle-sim .mle-sim-result-table tfoot td {
+  border-top: 1px solid var(--mle-sim-hairline);
 }
 
 .mle-sim .mle-sim-result-table th {
@@ -2065,6 +2205,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 .mle-sim-result-table tbody .mle-sim-result-value:nth-child(2) {
+  font-size: 1.25em;
   font-weight: var(--font-semibold, 600);
 }
 
@@ -2112,15 +2253,17 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .mle-sim-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 10px;
+  gap: 6px;
   min-width: 0;
 }
 
 .mle-sim button.mle-sim-legend-item {
   height: auto;
   gap: 6px;
-  padding: 2px 4px;
-  background: transparent;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--mle-sim-soft);
   box-shadow: none;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
@@ -2159,9 +2302,19 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   user-select: none;
 }
 
+/* The point can be dragged along the curve; a finger moving up or down still scrolls. */
+.mle-sim-svg.is-movable {
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
 .mle-sim-svg.is-zoomed {
   cursor: grab;
   touch-action: none;
+}
+
+.mle-sim-svg.is-zoomed.is-movable :is(.mle-sim-marker, .mle-sim-halo) {
+  cursor: ew-resize;
 }
 
 .mle-sim-svg.is-zoomed:active {
@@ -2170,26 +2323,30 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 .mle-sim-grid-line,
 .mle-sim-grid-minor {
-  stroke: var(--background-modifier-border);
-  stroke-width: 1;
+  stroke: var(--mle-sim-hairline);
+  stroke-width: 1.5;
+}
+
+.mle-sim-grid-line.is-vertical {
+  opacity: 0.5;
 }
 
 .mle-sim-grid-minor {
-  opacity: 0.5;
+  opacity: 0.3;
 }
 
 .mle-sim-axis {
   stroke: var(--text-faint);
-  stroke-width: 1;
+  stroke-width: 1.25;
 }
 
 .mle-sim-axis-text text {
   fill: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .mle-sim-axis-text .mle-sim-axis-title {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .mle-sim-line {
@@ -2211,23 +2368,39 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 .mle-sim-reference-text {
   fill: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-.mle-sim-position,
+.mle-sim-position {
+  stroke: var(--mle-sim-color, var(--text-muted));
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
 .mle-sim-crosshair {
   stroke: var(--text-faint);
   stroke-width: 1;
-}
-
-.mle-sim-crosshair {
   stroke-dasharray: 2 3;
 }
 
 .mle-sim-marker {
   fill: var(--mle-sim-color);
   stroke: var(--background-primary);
-  stroke-width: 2;
+  stroke-width: 2.5;
+}
+
+.mle-sim-halo {
+  fill: var(--mle-sim-color);
+  opacity: 0;
+  transition: opacity 140ms;
+}
+
+.mle-sim-svg.is-movable:hover .mle-sim-halo {
+  opacity: 0.16;
+}
+
+.mle-sim-svg.is-moving .mle-sim-halo {
+  opacity: 0.28;
 }
 
 .mle-sim-tooltip {
@@ -2236,11 +2409,11 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   top: 0;
   left: 0;
   max-width: 90%;
-  padding: 6px 8px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s, 4px);
+  padding: 8px 12px;
+  border: 1px solid var(--mle-sim-hairline);
+  border-radius: 12px;
   background: var(--background-primary);
-  box-shadow: var(--shadow-s);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -2355,8 +2528,9 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .mle-sim-ai button.mle-sim-ai-button {
   height: auto;
   min-height: var(--input-height, 30px);
-  padding: 4px 10px;
+  padding: 4px 14px;
   gap: 6px;
+  border-radius: 999px;
   font-size: var(--font-ui-smaller);
   white-space: normal;
 }
@@ -2641,17 +2815,20 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 @media (pointer: coarse) {
-  .mle-sim input.mle-sim-slider {
-    margin: 12px 0;
+  .mle-sim input[type="range"].mle-sim-slider {
+    margin: 8px 0;
   }
 
   .mle-sim button.mle-sim-preset {
-    padding: 6px 12px;
+    padding: 7px 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mle-sim-fold svg {
+  .mle-sim-fold svg,
+  .mle-sim-halo,
+  .mle-sim button,
+  .mle-sim input[type="range"].mle-sim-slider::-webkit-slider-thumb {
     transition: none;
   }
 }

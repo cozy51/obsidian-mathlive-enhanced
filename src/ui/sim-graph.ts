@@ -11,15 +11,20 @@ import { t } from "../i18n";
 import { formatNumber, type NumberFormat } from "../calc/format";
 import type { SimItem } from "../simulation/config";
 import { type SimulationModel } from "../simulation/model";
+import { unitText } from "./sim-text";
 import { type AxisScale, axisScale, axisTicks, type CurvePoint, tickText, valueRange } from "../simulation/plot";
 
 const DASHES: Record<SimItem["lineStyle"], string> = { solid: "", dashed: "7 4", dotted: "2 4" };
+// How close to the point a mouse and a finger have to be to take hold of it, in px.
+const REACH = { mouse: 16, touch: 28 };
 const FULL = { x0: 0, x1: 1, y0: 0, y1: 1 };
 
 export interface GraphHooks {
 	model: SimulationModel;
 	format(): NumberFormat;
 	itemLabel(item: SimItem, index: number): string;
+	// The point was dragged to this horizontal value. Without it the point can't be moved.
+	onPick?(x: number): void;
 }
 
 interface Layout {
@@ -48,6 +53,8 @@ export class SimGraphView {
 	private zoom = { ...FULL };
 	private readonly hidden = new Set<number>();
 	private drag: { x: number; y: number; zoom: typeof FULL } | null = null;
+	// Moving the point: "waiting" until a finger has clearly gone sideways, so scrolling stays possible.
+	private grab: { id: number; x: number; waiting: boolean } | null = null;
 	private width = 0;
 
 	constructor(
@@ -68,6 +75,7 @@ export class SimGraphView {
 		const frame = this.el.createDiv({ cls: "mle-sim-graph-frame" });
 		frame.style.height = `${graph.height}px`;
 		this.svg = frame.createSvg("svg", { cls: "mle-sim-svg", attr: { role: "img", "aria-label": this.description() } });
+		this.svg.toggleClass("is-movable", this.movable);
 		this.tooltip = frame.createDiv({ cls: "mle-sim-tooltip" });
 		this.note = this.el.createDiv({ cls: "mle-sim-graph-note" });
 		this.listen();
@@ -175,7 +183,7 @@ export class SimGraphView {
 		const labels = yTicks.filter((tick) => !tick.minor).map((tick) => tickText(tick.value));
 		const yTitle = axisTitle(graph.yLabel, graph.yUnit);
 		const xTitle = axisTitle(graph.xLabel, graph.xUnit);
-		const left = Math.min(width * 0.35, 10 + Math.max(14, ...labels.map((label) => label.length * 6.6)) + (yTitle ? 18 : 0));
+		const left = Math.min(width * 0.35, 10 + Math.max(14, ...labels.map((label) => label.length * 7.2)) + (yTitle ? 18 : 0));
 		const layout: Layout = { width, height, left, right: width - 14, top: 10, bottom: height - (xTitle ? 40 : 24), x, y };
 		this.layout = layout;
 		const { right, top, bottom } = layout;
@@ -191,19 +199,19 @@ export class SimGraphView {
 				grid.createSvg("line", { cls: tick.minor ? "mle-sim-grid-minor" : "mle-sim-grid-line", attr: { x1: left, x2: right, y1: at, y2: at } });
 			}
 			if (!tick.minor) {
-				svgText(text, tickText(tick.value), { x: left - 6, y: at + 3.5, "text-anchor": "end" });
+				svgText(text, tickText(tick.value), { x: left - 8, y: at + 4, "text-anchor": "end" });
 			}
 		}
 		let lastEnd = -Infinity;
 		for (const tick of axisTicks(x, Math.max(2, Math.floor((right - left) / 80)))) {
 			const at = this.px(tick.value);
 			if (graph.grid) {
-				grid.createSvg("line", { cls: tick.minor ? "mle-sim-grid-minor" : "mle-sim-grid-line", attr: { x1: at, x2: at, y1: top, y2: bottom } });
+				grid.createSvg("line", { cls: tick.minor ? "mle-sim-grid-minor" : ["mle-sim-grid-line", "is-vertical"], attr: { x1: at, x2: at, y1: top, y2: bottom } });
 			}
 			const label = tickText(tick.value);
-			const half = label.length * 3.4;
+			const half = label.length * 3.7;
 			if (!tick.minor && at - half > lastEnd + 6) {
-				svgText(text, label, { x: Math.min(at, width - half - 1), y: bottom + 15, "text-anchor": "middle" });
+				svgText(text, label, { x: Math.min(at, width - half - 1), y: bottom + 17, "text-anchor": "middle" });
 				lastEnd = at + half;
 			}
 		}
@@ -340,16 +348,26 @@ export class SimGraphView {
 			return;
 		}
 		const at = this.px(x);
+		const points = model
+			.valuesAt(x)
+			.map((value, index) => ({ value, index }))
+			.filter(({ value, index }) => this.drawable(value) && !this.hidden.has(index) && value >= layout.y.min && value <= layout.y.max);
+		// The only point has the colour of the result; of several, each has its curve's.
+		const color = (index: number) => (items.length === 1 ? "var(--mle-sim-result)" : items[index].color);
 		if (graph.currentLine) {
-			this.markers.createSvg("line", { cls: "mle-sim-position", attr: { x1: at, x2: at, y1: layout.top, y2: layout.bottom } });
+			// From the highest point down to the axis.
+			const top = graph.currentPoint && points.length > 0 ? Math.min(...points.map(({ value }) => this.py(value))) : layout.top;
+			const line = this.markers.createSvg("line", { cls: "mle-sim-position", attr: { x1: at, x2: at, y1: top, y2: layout.bottom } });
+			if (items.length === 1) {
+				line.style.setProperty("--mle-sim-color", color(0));
+			}
 		}
 		if (graph.currentPoint) {
-			model.valuesAt(x).forEach((value, index) => {
-				if (this.drawable(value) && !this.hidden.has(index) && value >= layout.y.min && value <= layout.y.max) {
-					const marker = (this.markers as SVGGElement).createSvg("circle", { cls: "mle-sim-marker", attr: { cx: at, cy: this.py(value), r: 5.5 } });
-					marker.style.setProperty("--mle-sim-color", items[index].color);
+			for (const { value, index } of points) {
+				for (const [cls, r] of [["mle-sim-halo", 14], ["mle-sim-marker", 7.5]] as const) {
+					this.markers.createSvg("circle", { cls, attr: { cx: at, cy: this.py(value), r } }).style.setProperty("--mle-sim-color", color(index));
 				}
-			});
+			}
 		}
 	}
 
@@ -359,6 +377,9 @@ export class SimGraphView {
 		const { graph } = this.hooks.model.config;
 		this.svg.addEventListener("pointermove", (event) => this.onMove(event));
 		this.svg.addEventListener("pointerdown", (event) => {
+			if (this.takeHold(event)) {
+				return;
+			}
 			if (graph.zoom && event.button === 0 && event.pointerType === "mouse" && this.isZoomed()) {
 				this.drag = { x: event.clientX, y: event.clientY, zoom: { ...this.zoom } };
 				this.svg.setPointerCapture(event.pointerId);
@@ -367,6 +388,8 @@ export class SimGraphView {
 		});
 		const end = () => {
 			this.drag = null;
+			this.grab = null;
+			this.svg.removeClass("is-moving");
 		};
 		this.svg.addEventListener("pointerup", end);
 		this.svg.addEventListener("pointercancel", end);
@@ -407,10 +430,53 @@ export class SimGraphView {
 		};
 	}
 
+	private get movable(): boolean {
+		const { graph } = this.hooks.model.config;
+		return this.hooks.onPick !== undefined && (graph.currentPoint || graph.currentLine);
+	}
+
+	// Starts moving the point: anywhere in the picture, but only near it when a drag would move a
+	// zoomed picture instead.
+	private takeHold(event: PointerEvent): boolean {
+		const layout = this.layout;
+		const place = this.place(event);
+		if (!this.movable || !layout || !place || event.button !== 0 || place.x < -0.03 || place.x > 1.03 || place.y < 0 || place.y > 1.05) {
+			return false;
+		}
+		const touch = event.pointerType === "touch";
+		const away = Math.abs(place.x - layout.x.position(this.hooks.model.get(this.hooks.model.config.graph.x))) * (layout.right - layout.left);
+		const near = away <= (touch ? REACH.touch : REACH.mouse);
+		if (this.isZoomed() && !near) {
+			return false;
+		}
+		this.grab = { id: event.pointerId, x: event.clientX, waiting: touch };
+		this.svg.setPointerCapture(event.pointerId);
+		if (touch) {
+			this.onHover(place);
+		} else {
+			this.pickAt(place.x);
+		}
+		return true;
+	}
+
+	private pickAt(position: number) {
+		const layout = this.layout as Layout;
+		this.svg.addClass("is-moving");
+		this.hideTooltip();
+		this.hooks.onPick?.(layout.x.value(Math.min(1, Math.max(0, position))));
+	}
+
 	private onMove(event: PointerEvent) {
 		const layout = this.layout;
 		const place = this.place(event);
 		if (!layout || !place) {
+			return;
+		}
+		if (this.grab) {
+			if (event.pointerId === this.grab.id && (!this.grab.waiting || Math.abs(event.clientX - this.grab.x) > 6)) {
+				this.grab.waiting = false;
+				this.pickAt(place.x);
+			}
 			return;
 		}
 		if (this.drag) {
@@ -422,6 +488,10 @@ export class SimGraphView {
 			this.setZoom({ x0: zoom.x0 + dx, x1: zoom.x1 + dx, y0: zoom.y0 + dy, y1: zoom.y1 + dy });
 			return;
 		}
+		this.onHover(place);
+	}
+
+	private onHover(place: { x: number; y: number }) {
 		if (place.x < 0 || place.x > 1 || place.y < 0 || place.y > 1) {
 			this.hideTooltip();
 			return;
@@ -446,7 +516,7 @@ export class SimGraphView {
 		const at = this.px(x);
 		hover?.empty();
 		hover?.createSvg("line", { cls: "mle-sim-crosshair", attr: { x1: at, x2: at, y1: layout.top, y2: layout.bottom } });
-		const unit = (text: string) => (text ? ` ${text}` : "");
+		const unit = (text: string) => (text ? ` ${unitText(text)}` : "");
 		tooltip.createDiv({ cls: "mle-sim-tooltip-x", text: `${graph.xLabel} = ${formatNumber(x, { mode: "significant", digits: 5 }).text}${unit(graph.xUnit)}` });
 		values.forEach((value, index) => {
 			if (this.hidden.has(index) || !items[index].expr) {
@@ -608,7 +678,8 @@ export class SimGraphView {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-function axisTitle(label: string, unit: string): string {
+function axisTitle(label: string, rawUnit: string): string {
+	const unit = unitText(rawUnit);
 	return label && unit ? `${label} [${unit}]` : label || (unit ? `[${unit}]` : "");
 }
 

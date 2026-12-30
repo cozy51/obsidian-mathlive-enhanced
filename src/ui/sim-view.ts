@@ -12,7 +12,7 @@ import { constantValue, parseSimulation, type SimConfig, type SimProblem, type S
 import { type ItemResult, percentText, SimulationModel } from "../simulation/model";
 import { toCsv } from "../simulation/plot";
 import { SimGraphView } from "./sim-graph";
-import { formulaIssueText, itemLabel, numberIssueText, problemText } from "./sim-text";
+import { formulaIssueText, itemLabel, numberIssueText, problemText, unitText } from "./sim-text";
 
 export interface SimViewState {
 	values: Map<string, number>;
@@ -28,6 +28,8 @@ export interface SimViewHooks {
 const SPEEDS = [0.25, 0.5, 1, 2, 4];
 // MathLive lays a formula out in a few milliseconds: often enough to read while it moves.
 const MATH_INTERVAL = 80;
+// Presets, reset and the like move there instead of jumping, so the eye can follow.
+const GLIDE_TIME = 260;
 // Whole ticks of a logarithmic slider, whose real steps depend on the value.
 const LOG_TICKS = 1000;
 
@@ -62,6 +64,7 @@ export class SimulationView {
 	private changed = new Set<string>();
 	private lastMath = 0;
 	private mathTimer: number | null = null;
+	private glide: { frame: number; targets: [string, number][] } | null = null;
 	private player: { variable: string; speed: number; loop: boolean; duration: number; position: number; before: number | null; frame: number | null; last: number } | null = null;
 
 	constructor(
@@ -108,10 +111,12 @@ export class SimulationView {
 	}
 
 	get canSaveDefaults(): boolean {
+		this.endGlide();
 		return this.model !== null && !this.model.isAtDefaults();
 	}
 
 	state(): SimViewState {
+		this.endGlide();
 		const values = new Map<string, number>();
 		for (const variable of this.config?.variables ?? []) {
 			values.set(variable.key, tidy(this.model?.get(variable.name) ?? variable.default));
@@ -149,6 +154,10 @@ export class SimulationView {
 		if (this.mathTimer !== null) {
 			win.clearTimeout(this.mathTimer);
 			this.mathTimer = null;
+		}
+		if (this.glide) {
+			win.cancelAnimationFrame(this.glide.frame);
+			this.glide = null;
 		}
 		if (this.player?.frame) {
 			win.cancelAnimationFrame(this.player.frame);
@@ -310,7 +319,7 @@ export class SimulationView {
 			control.input = this.valueInput(value, variable, title);
 		}
 		if (variable.unit) {
-			value.createSpan({ cls: "mle-sim-unit", text: variable.unit });
+			value.createSpan({ cls: "mle-sim-unit", text: unitText(variable.unit) });
 		}
 		if (variable.control !== "input") {
 			control.slider = this.slider(row, variable, title);
@@ -319,7 +328,7 @@ export class SimulationView {
 			const presets = row.createDiv({ cls: "mle-sim-presets" });
 			for (const preset of variable.presets) {
 				const button = presets.createEl("button", { cls: "mle-sim-preset", text: this.model?.valueText(variable.name, preset) ?? "", attr: { type: "button" } });
-				button.addEventListener("click", () => this.setValue(variable.name, preset, true));
+				button.addEventListener("click", () => this.glideTo([[variable.name, preset]]));
 				control.presets.push({ el: button, value: preset });
 			}
 		}
@@ -403,6 +412,46 @@ export class SimulationView {
 	}
 
 	private setValue(name: string, value: number, manual: boolean) {
+		this.endGlide();
+		this.move(name, value, manual);
+	}
+
+	// Moves variables to new values in a short, slowing motion.
+	private glideTo(targets: [string, number][]) {
+		this.endGlide();
+		const { model } = this;
+		const { win } = this.el;
+		if (!model || this.playing || win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			targets.forEach(([name, value]) => this.move(name, value, true));
+			return;
+		}
+		const from = targets.map(([name]) => model.position(name));
+		const to = targets.map(([name, value]) => model.position(name, value));
+		const start = win.performance.now();
+		const step = (now: number) => {
+			const share = Math.min(1, Math.max(0, (now - start) / GLIDE_TIME));
+			if (share >= 1 || !this.glide) {
+				this.endGlide();
+				return;
+			}
+			const eased = 1 - Math.pow(1 - share, 3);
+			targets.forEach(([name], index) => this.move(name, model.valueAt(name, from[index] + (to[index] - from[index]) * eased, false), true));
+			this.glide.frame = win.requestAnimationFrame(step);
+		};
+		this.glide = { targets, frame: win.requestAnimationFrame(step) };
+	}
+
+	// Puts the values where they were going: anything else that reads or sets them comes after.
+	private endGlide() {
+		const { glide } = this;
+		if (glide) {
+			this.glide = null;
+			this.el.win.cancelAnimationFrame(glide.frame);
+			glide.targets.forEach(([name, value]) => this.move(name, value, true));
+		}
+	}
+
+	private move(name: string, value: number, manual: boolean) {
 		const model = this.model;
 		if (!model) {
 			return;
@@ -556,9 +605,7 @@ export class SimulationView {
 		if (this.player) {
 			this.player.before = null;
 		}
-		for (const variable of this.config.variables) {
-			this.setValue(variable.name, variable.default, true);
-		}
+		this.glideTo(this.config.variables.map((variable) => [variable.name, variable.default]));
 	}
 
 	private showPlaying(playing: boolean) {
@@ -659,9 +706,19 @@ export class SimulationView {
 				model: this.model,
 				format: () => this.format(),
 				itemLabel: (_item, index) => this.label(index),
+				onPick: this.config.display.controls ? (x) => this.pick(x) : undefined,
 			});
 		}
 		this.graph?.draw();
+	}
+
+	// The point was dragged on the graph: the same as moving the slider there.
+	private pick(x: number) {
+		const { model } = this;
+		const name = this.config.graph.x;
+		if (model) {
+			this.setValue(name, model.valueAt(name, model.position(name, x)), true);
+		}
 	}
 
 	private format(): NumberFormat {
@@ -695,7 +752,7 @@ export class SimulationView {
 			if (slider) {
 				slider.value = String(Math.round(model.position(variable.name) * Number(slider.max)));
 				slider.setAttr("aria-valuetext", variable.unit ? `${text} ${variable.unit}` : text);
-				slider.style.setProperty("--mle-sim-fill", `${model.position(variable.name) * 100}%`);
+				slider.style.setProperty("--mle-sim-share", String(model.position(variable.name)));
 			}
 			// Never under the typing cursor.
 			if (input && input.doc.activeElement !== input) {
@@ -710,7 +767,7 @@ export class SimulationView {
 
 	private showResults(results: ItemResult[]) {
 		const format = this.format();
-		const number = (value: number, unit: string) => `${formatNumber(value, format).text}${unit ? ` ${unit}` : ""}`;
+		const number = (value: number, unit: string) => `${formatNumber(value, format).text}${unit ? ` ${unitText(unit)}` : ""}`;
 		const cells = this.cells;
 		results.forEach(({ item, result, error, relativeError, achievementRate }, index) => {
 			const cell = cells[index];

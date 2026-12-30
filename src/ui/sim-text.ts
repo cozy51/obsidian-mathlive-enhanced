@@ -7,6 +7,13 @@ import { parseSimulation, type SimItem, type SimProblem } from "../simulation/co
 import { SimulationModel } from "../simulation/model";
 import { issueText } from "./calc-panel";
 
+const SUPERSCRIPTS: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+
+// A unit as it is read: mm^2 → mm².
+export function unitText(unit: string): string {
+	return unit.replace(/\^(-?\d+)/g, (_match, power: string) => Array.from(power, (char) => SUPERSCRIPTS[char]).join(""));
+}
+
 export function numberIssueText(issue: NumberIssue): string {
 	return issue === "tooHeavy" ? t("sim.issue.tooHeavy") : issueText({ code: issue });
 }

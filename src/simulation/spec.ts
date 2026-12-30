@@ -66,7 +66,7 @@ export const LIMITS = {
 	precision: [0, 15],
 } as const;
 
-export const DEFAULTS = { duration: 5000, speed: 1, height: 260, points: 300, lineWidth: 2 } as const;
+export const DEFAULTS = { duration: 5000, speed: 1, height: 260, points: 300, lineWidth: 3 } as const;
 
 // ---------------------------------------------------------------- texts in both languages
 

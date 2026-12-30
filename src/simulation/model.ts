@@ -71,8 +71,8 @@ export class SimulationModel {
 	}
 
 	// A variable's place on its slider, 0…1, following its scale.
-	position(name: string): number {
-		return this.scales.get(name)?.position(this.get(name)) ?? 0;
+	position(name: string, value = this.get(name)): number {
+		return this.scales.get(name)?.position(value) ?? 0;
 	}
 
 	// The value at a place on the slider, on the variable's steps.

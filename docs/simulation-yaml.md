@@ -57,7 +57,7 @@
 | `type` | `line` / `scatter` / `bar` / `step` | `line` | グラフの種類。順に折れ線・散布図・棒・階段状。bar は最大 60 本 |
 | `color` | 色 | 自動 | 線の色。"#009688" のように必ず引用符で囲む |
 | `lineStyle` | `solid` / `dashed` / `dotted` | `solid` | 実線・破線・点線 |
-| `lineWidth` | 数値 (0.5〜8) | `2` | 線の太さ |
+| `lineWidth` | 数値 (0.5〜8) | `3` | 線の太さ |
 
 ### reference: 基準値
 
@@ -75,7 +75,7 @@
 | `type` | `line` / `scatter` / `bar` / `step` | `line` | formula の線の設定。グラフの種類。順に折れ線・散布図・棒・階段状。bar は最大 60 本 |
 | `color` | 色 | 自動 | formula の線の設定。線の色。"#009688" のように必ず引用符で囲む |
 | `lineStyle` | `solid` / `dashed` / `dotted` | `solid` | formula の線の設定。実線・破線・点線 |
-| `lineWidth` | 数値 (0.5〜8) | `2` | formula の線の設定。線の太さ |
+| `lineWidth` | 数値 (0.5〜8) | `3` | formula の線の設定。線の太さ |
 | `xScale` | `linear` / `logarithmic` | 横軸の変数の scale | 横軸の目盛り。logarithmic は範囲が 0 より大きいときだけ |
 | `yScale` | `linear` / `logarithmic` | `linear` | 縦軸の目盛り。logarithmic は範囲が 0 より大きいときだけ |
 | `xLabel` | 文字 | 横軸の変数の label | 横軸の名前 |

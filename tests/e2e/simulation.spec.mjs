@@ -302,6 +302,62 @@ test.describe("in the note", () => {
 		expect(files.csv.text.split("\r\n").length).toBeGreaterThan(200);
 	});
 
+	test("the point is dragged on the graph, and presets glide", async ({ page, obsidian }) => {
+		const note = only("formula: x^2\nunit: mm^2\nvariables:\n  x: {min: 0, max: 10, default: 2, step: 0.5, presets: [4]}");
+		await openNote(page, obsidian, note);
+		const sim = sims(page).first();
+		await expect(result(sim)).toHaveText("4 mm²");
+		const svg = sim.locator(".mle-sim-svg");
+		await svg.scrollIntoViewIfNeeded();
+		const marker = sim.locator(".mle-sim-marker");
+		const centre = async () => {
+			const box = await marker.boundingBox();
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		const from = await centre();
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x + 60, from.y, { steps: 4 });
+		await expect(svg).toHaveClass(/is-moving/);
+		await page.mouse.move(from.x + 5000, from.y, { steps: 4 });
+		// Beyond the edge is the edge; slider, number and result follow.
+		await expect(result(sim)).toHaveText("100 mm²");
+		await page.mouse.move(from.x + 60, from.y, { steps: 4 });
+		await page.mouse.up();
+		await expect(svg).not.toHaveClass(/is-moving/);
+		const value = Number(await input(sim, "x").inputValue());
+		expect(value).toBeGreaterThan(2);
+		expect(value).toBeLessThan(10);
+		expect((value * 2) % 1).toBe(0);
+		await page.mouse.move(from.x + 120, from.y);
+		await expect(input(sim, "x")).toHaveValue(String(value));
+		// Zoomed in, a drag away from the point moves the picture instead.
+		await sim.locator(".mle-sim-tool[aria-label='拡大']").click();
+		const box = await svg.boundingBox();
+		await page.mouse.move(box.x + box.width - 40, box.y + 60);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width - 90, box.y + 60, { steps: 3 });
+		await page.mouse.up();
+		await expect(input(sim, "x")).toHaveValue(String(value));
+		// A preset passes through values on its way, and ends exactly on its own.
+		await sim.evaluate((el) => {
+			const cell = el.querySelector(".mle-sim-result-value");
+			window.seen = new Set();
+			new MutationObserver(() => window.seen.add(cell.textContent)).observe(cell, { childList: true, characterData: true, subtree: true });
+		});
+		await sim.locator(".mle-sim-reset").click();
+		await expect(result(sim)).toHaveText("4 mm²");
+		await sim.locator(".mle-sim-preset").click();
+		await expect(result(sim)).toHaveText("16 mm²");
+		expect(await page.evaluate(() => window.seen.size)).toBeGreaterThan(3);
+		// A slider moved during the glide has the last word.
+		await sim.locator(".mle-sim-reset").click();
+		await slide(slider(sim, "x"), 1);
+		await page.waitForTimeout(400);
+		await expect(input(sim, "x")).toHaveValue("10");
+		expect(await noteText(page)).toBe(note);
+	});
+
 	test("only “save current values” writes to the note", async ({ page, obsidian }) => {
 		const text = `前\n\n${block(COMPOUND)}\n後\n`;
 		await openNote(page, obsidian, text);
