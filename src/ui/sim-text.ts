@@ -42,9 +42,6 @@ export function diagnose(source: string): { errors: string[]; warnings: string[]
 	const config = parseSimulation(source);
 	const of = (severity: SimProblem["severity"]) => config.problems.filter((problem) => problem.severity === severity).map(problemText);
 	const warnings = of("warning");
-	if (config.unknown.length > 0) {
-		warnings.push(t("sim.editor.unknown", { names: config.unknown.join(", ") }));
-	}
 	if (config.variables.length > 0) {
 		const model = new SimulationModel(config);
 		model.results().forEach(({ item, result }, index) => {

@@ -318,10 +318,6 @@ export class SimulationEditorModal extends Modal {
 		}
 		this.shown = config;
 		this.view?.load(source, { values, collapsed: false });
-		this.problemsEl.empty();
-		if (config.unknown.length > 0) {
-			this.problemsEl.createDiv({ cls: "mle-sim-editor-unknown", text: t("sim.editor.unknown", { names: config.unknown.join(", ") }) });
-		}
 		this.renderMissing(config);
 	}
 

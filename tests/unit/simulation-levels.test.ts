@@ -114,11 +114,28 @@ describe("what the result means", () => {
 	it("explains mistakes, and the simulation goes on", () => {
 		const source = `${BASE}levels:\n  - {label: a, max: 許容}\n  - {label: b, color: "#12"}\n  - {label: c, min: k, when: 1}\n  - 5`;
 		const { errors, warnings } = diagnose(source);
-		expect(errors.map((error) => error.slice(0, 4))).toEqual(["6 行目", "7 行目", "8 行目", "9 行目"]);
-		expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining("levels の 2 番目には条件（min・max）がない"), expect.stringContaining("levels.2.when")]));
+		expect(errors.map((error) => error.slice(0, 4))).toEqual(["6 行目", "7 行目", "7 行目", "8 行目", "9 行目"]);
+		expect(errors[2]).toContain("levels の 2 番目に条件（max または min）がない");
+		expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining("levels.2.when")]));
 		expect(model(source).results()[0]).toMatchObject({ result: { value: 1 }, level: "unknown" });
 		expect(diagnose(`${BASE}levels: 許容`).errors).toEqual([expect.stringContaining("levels は")]);
 		expect(diagnose(`${BASE}levels: [${"{max: 1}, ".repeat(13)}]`).errors).toEqual([expect.stringContaining("計算結果の意味付けが多すぎます（最大 12）")]);
+	});
+
+	it.each([
+		["a condition under another name", "[{label: 範囲内, value: allow}, {label: 超過}]"],
+		["one written as a comparison", '[{label: 範囲内, condition: "<= allow"}, {label: 超過}]'],
+		["the same in the only entry", "[{label: 範囲内, value: allow}]"],
+		["the one for the rest first", "[{label: 超過}, {label: 範囲内, max: allow}]"],
+	])("never takes a misread entry for one that fits: %s", (_name, levels) => {
+		const source = `${BASE}levels: ${levels}`;
+		expect(at(model(source), 50)).toBe("unknown");
+		expect(diagnose(source).errors).toEqual([expect.stringContaining("levels の 1 番目に条件")]);
+	});
+
+	it("says which settings are ignored, with the line", () => {
+		const { problems } = parseSimulation(`${BASE}judgement:\n  - {label: 範囲内, max: allow}\nfoo: 1`);
+		expect(problems).toEqual([{ key: "sim.error.unknownSettings", params: { names: "judgement, foo" }, severity: "warning", line: 6 }]);
 	});
 
 	it("is judged for each formula, and not where there is no result", () => {

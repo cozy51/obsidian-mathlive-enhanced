@@ -8,9 +8,9 @@ import { FORMULA_FUNCTIONS, FORMULA_OPERATORS, MAX_FORMULA_LENGTH, type Usage } 
 import { aboutText, type Bilingual, type Field, say, type Section, SECTIONS, SPEC } from "./spec";
 import { builtinSimulations } from "./templates";
 
-// Between them: a reference, a logarithmic scale and presets; units; several formulas; allowed values,
-// presets only, separated thousands and folded formulas.
-export const EXAMPLE_IDS = ["napier", "hooke", "compound", "rod"] as const;
+// Between them: a reference, a logarithmic scale and presets; several formulas; named presets with the
+// meaning of the result; allowed values, presets only, separated thousands and folded formulas.
+export const EXAMPLE_IDS = ["napier", "compound", "cantilever", "rod"] as const;
 
 const TYPES: Record<Exclude<Field["type"], readonly string[]>, Bilingual> = {
 	text: ["文字", "text"],
@@ -33,7 +33,7 @@ const HEADINGS: Record<Section, Bilingual> = {
 	series: ["series: 比較する数式ごとの設定", "series: settings of each formula compared"],
 	reference: ["reference: 基準値", "reference: the value to compare with"],
 	limits: ["limits: 許容値・規格値(グラフの水平線と許容範囲)", "limits: allowed values (horizontal lines and the allowed range in the graph)"],
-	levels: ["levels: 計算結果の意味付け(名称と色)", "levels: what the result means (name and colour)"],
+	levels: ["levels: 計算結果の判定(判定名と色分け)", "levels: judging the result (name and colour)"],
 	graph: ["graph: グラフ", "graph"],
 	display: ["display: 表示項目と表示精度", "display: what to show, and precision"],
 	animation: ["animation: アニメーション", "animation"],
@@ -82,7 +82,9 @@ function presetNotes(): string {
 
 function levelNotes(): string {
 	return bullets([
-		["許容値や目標値に応じて判定名や色を変えたいときに使う。上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらもない項目は「それ以外」で、最後に置く。", "Use it to name and colour the result by an allowed value or a target. The first entry that fits, from the top, is used. With both `max` and `min` both must hold. An entry with neither is for everything else and stands last."],
+		["判定・合否・OK/NG・色分けの要求には、最上位の `levels` を使う。結果の横の判定名、結果の文字の色、グラフの現在値マーカーの色がすべて連動する。`limits` は線と塗りつぶしだけで、結果の色は変えない。`levels` がないと、許容値を超えても結果は通常の色(緑)のまま。", "For any request to judge the result (pass or fail, OK/NG, colours) use `levels` at the top level. The name beside the result, the colour of the result and that of the current point in the graph all follow it. `limits` only draws lines and shading: without `levels` the result keeps its usual colour (green) even beyond them."],
+		["条件は `max`(以下)と `min`(以上)だけで書く。`value`・`condition`・`when`・`name` などの項目や、`\"<= 5\"` のような比較の式は使えない。", "Conditions are written only with `max` (this or less) and `min` (this or more). There is no `value`, `condition`, `when` or `name`, and no comparison such as `\"<= 5\"`."],
+		["上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらも省略できるのは最後の項目だけで、「それ以外」を表す。", "The first entry that fits, from the top, is used. With both `max` and `min` both must hold. Only the last entry may leave out both; it is for everything else."],
 		["小さいほどよい量: `- {label: 目標範囲内, max: delta_allow*0.5, color: \"#16A34A\"}`、`- {label: 許容範囲内, max: delta_allow, color: \"#D97706\"}`、`- {label: 許容値超過, color: \"#DC2626\"}` の順に並べる。", "The less the better: `- {label: On target, max: delta_allow*0.5, color: \"#16A34A\"}`, `- {label: Allowed, max: delta_allow, color: \"#D97706\"}`, `- {label: Too much, color: \"#DC2626\"}`, in this order."],
 		["大きいほどよい量(安全率など): `- {label: 十分, min: 1.5, color: \"#16A34A\"}`、`- {label: 不足, color: \"#DC2626\"}`。", "The more the better (a safety factor): `- {label: Enough, min: 1.5, color: \"#16A34A\"}`, `- {label: Too little, color: \"#DC2626\"}`."],
 		["`limits` や `reference` に同じ値があるときは、その `label` だけを書いて再利用できる(例: `max: 許容応力`。`許容応力*0.5` のような式の中では使えない)。線・塗りつぶしと判定の値がそろう。", "A value that is in `limits` or `reference` can be reused by its `label` alone (`max: Allowed stress`, never inside a formula), so that line, shading and meaning agree."],
@@ -173,7 +175,7 @@ function output(): string {
 		["コードブロックの中に説明文や省略(`...`)を入れない。", "Put no explanations and no omissions (`...`) inside it."],
 		["仮定した値や式の適用条件があれば、コードブロックの外に短く書く。", "Mention assumed values and the formula's conditions briefly, outside the code block."],
 		["この仕様で実現できない要求は、存在しない項目で代用せず、できないことをコードブロックの外で伝える。", "If something can't be done within this specification, say so outside the code block instead of inventing settings."],
-		["出力の前に確認する: 数式の変数がすべて定義されている / `min` < `max` / `default` と `presets` が範囲内 / `presetOnly: true` の変数に `presets` があり、`default` がその中の値 / `graph.x` と `animation.variable` が定義済みの変数 / 使う項目と関数がすべて仕様にある。", "Check before answering: every variable is defined; `min` < `max`; `default` and `presets` are within the range; a variable with `presetOnly: true` has `presets`, and its `default` is one of them; `graph.x` and `animation.variable` are defined variables; every setting and function is in the specification."],
+		["出力の前に確認する: 数式の変数がすべて定義されている / `min` < `max` / `default` と `presets` が範囲内 / `presetOnly: true` の変数に `presets` があり、`default` がその中の値 / `graph.x` と `animation.variable` が定義済みの変数 / 判定や色分けの要求に `levels` で応え、最後以外の項目に `max` か `min` がある / 使う項目と関数がすべて仕様にある。", "Check before answering: every variable is defined; `min` < `max`; `default` and `presets` are within the range; a variable with `presetOnly: true` has `presets`, and its `default` is one of them; `graph.x` and `animation.variable` are defined variables; a request to judge or colour the result is met with `levels`, and all its entries but the last have `max` or `min`; every setting and function is in the specification."],
 	]);
 }
 
@@ -186,7 +188,7 @@ const list = (texts: string[]) => (texts.length > 0 ? texts.map((text) => `- ${t
 function context({ version, request }: AiContextOptions, fix: AiFixOptions | null): string {
 	const about = say([
 		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーション、許容値の水平線と許容範囲の塗りつぶし、プリセットの名称、しきい値による計算結果の名称と色分けに対応する。曲線の交点の計算、しきい値以外の条件による判定、許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定、離れた複数の許容範囲、曲線の間の塗りつぶしはできない。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
-		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, draw allowed values as horizontal lines shade the allowed range, name presets, and name and colour the result by thresholds. There is no calculation of intersections, no judgement by anything but thresholds, no shading outside the allowed range, no setting for the colour or opacity of the shading, no separate allowed ranges and no shading between curves. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
+		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, draw allowed values as horizontal lines, shade the allowed range, name presets, and name and colour the result by thresholds. There is no calculation of intersections, no judgement by anything but thresholds, no shading outside the allowed range, no setting for the colour or opacity of the shading, no separate allowed ranges and no shading between curves. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
 	]);
 	const given: [Bilingual, string][] = fix
 		? [

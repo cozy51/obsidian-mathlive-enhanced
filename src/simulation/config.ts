@@ -293,6 +293,7 @@ export function parseSimulation(source: string): SimConfig {
 class ConfigReader {
 	private readonly problems: SimProblem[];
 	private readonly unknown: string[] = [];
+	private unknownAt: Path | null = null;
 
 	constructor(private readonly yaml: ReadYaml) {
 		this.problems = [...yaml.problems];
@@ -380,6 +381,7 @@ class ConfigReader {
 	private known(raw: Raw, section: Section, path: Path) {
 		for (const key of Object.keys(raw)) {
 			if (!isKnown(section, key)) {
+				this.unknownAt ??= [...path, key];
 				this.unknown.push([...path, key].join("."));
 			}
 		}
@@ -411,6 +413,10 @@ class ConfigReader {
 			display[key] = this.bool(displayRaw, key, ["display"], DISPLAY_DEFAULTS[key]);
 		}
 		const digits = this.number(displayRaw, "precision", ["display"], null);
+		// Never in silence: a misspelt setting would look like one that doesn't work.
+		if (this.unknownAt) {
+			this.report("warning", this.unknownAt, "sim.error.unknownSettings", { names: this.unknown.join(", ") });
+		}
 		const mode = this.choice(displayRaw, "precisionMode", ["display"], PRECISION_MODES, "decimals");
 		return {
 			title: this.text(raw, "title", []),
@@ -729,7 +735,7 @@ class ConfigReader {
 		if (value.length > LIMITS.levels) {
 			this.report("error", ["levels"], "sim.error.tooMany", { what: "levels", max: LIMITS.levels });
 		}
-		const levels = value.slice(0, LIMITS.levels).map((each: unknown, index) => {
+		return value.slice(0, LIMITS.levels).map((each: unknown, index) => {
 			const path = ["levels", index];
 			const entry: Raw = isRaw(each) ? each : {};
 			if (!isRaw(each)) {
@@ -746,13 +752,15 @@ class ConfigReader {
 				const { source, expr, issue } = other ?? this.formula(given, [...path, key], names);
 				return { source, expr, issue };
 			};
-			return { label: this.text(entry, "label", path), min: bound("min"), max: bound("max"), color: this.color(entry, path, "") };
+			const level: SimLevel = { label: this.text(entry, "label", path), min: bound("min"), max: bound("max"), color: this.color(entry, path, "") };
+			// Only the last one may be for the rest. Without its condition any other (or one whose condition
+			// was written in a way that isn't known) would fit every result, and tell that all is well.
+			if (!level.min && !level.max && (index < Math.min(value.length, LIMITS.levels) - 1 || Object.keys(entry).some((key) => !isKnown("levels", key)))) {
+				this.report("error", path, "sim.error.levelCondition", { n: index + 1 });
+				level.max = { source: "", expr: null, issue: { code: "incomplete" } };
+			}
+			return level;
 		});
-		const rest = levels.findIndex((level) => !level.min && !level.max);
-		if (rest >= 0 && rest < levels.length - 1) {
-			this.report("warning", ["levels", rest], "sim.error.levelUnused", { n: rest + 1 });
-		}
-		return levels;
 	}
 
 	// ---- graph and animation
