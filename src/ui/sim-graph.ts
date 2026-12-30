@@ -194,6 +194,7 @@ export class SimGraphView {
 		const clip = svg.createSvg("defs").createSvg("clipPath", { attr: { id: this.clipId } });
 		clip.createSvg("rect", { attr: { x: left, y: top - 1, width: Math.max(0, right - left), height: Math.max(0, bottom - top + 2) } });
 
+		this.allowedArea(svg);
 		const grid = svg.createSvg("g", { cls: "mle-sim-grid" });
 		const text = svg.createSvg("g", { cls: "mle-sim-axis-text" });
 		for (const tick of yTicks) {
@@ -330,6 +331,21 @@ export class SimGraphView {
 		const y = this.py(value);
 		parent.createSvg("line", { cls: "mle-sim-reference", attr: { x1: layout.left, x2: layout.right, y1: y, y2: y } });
 		this.lineLabel(parent, `${config.reference.label || t("sim.reference")} ${this.short(value)}`, y, "mle-sim-reference-text");
+	}
+
+	// The range the limits allow, behind everything else and only where it is in the picture.
+	private allowedArea(parent: SVGElement) {
+		const allowed = this.hooks.model.allowedRange();
+		if (!allowed || typeof allowed === "string") {
+			return;
+		}
+		const { left, right, top, bottom, y } = this.layout as Layout;
+		const at = (value: number, open: number) => (Number.isFinite(value) ? Math.min(bottom, Math.max(top, y.type === "logarithmic" && value <= 0 ? bottom : this.py(value))) : open);
+		const from = at(allowed.high, top);
+		const height = at(allowed.low, bottom) - from;
+		if (height > 0) {
+			parent.createSvg("rect", { cls: "mle-sim-allowed", attr: { x: left, y: from, width: Math.max(0, right - left), height: round(height) } });
+		}
 	}
 
 	// Allowed values: level lines at what they are now.

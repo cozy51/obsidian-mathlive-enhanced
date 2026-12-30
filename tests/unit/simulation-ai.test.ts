@@ -126,7 +126,7 @@ describe("the context for an AI", () => {
 
 	it("explains the allowed values, presets only, separators and folding, and what doesn't exist", () => {
 		const text = aiContext({ version: "1", request: REQUEST });
-		for (const part of ["OK / NG の判定や範囲の塗りつぶしはできない", "### limits: 許容値・規格値", "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: false", "value: sigma_y/S"]) {
+		for (const part of ["許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定", "### limits: 許容値・規格値", "| `fill` | `none` / `below` / `above` | `none` |", "value: 9.8, fill: above", "value: delta_allow*0.5", "    fill: below", "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: false", "value: sigma_y/S"]) {
 			expect(text).toContain(part);
 		}
 	});

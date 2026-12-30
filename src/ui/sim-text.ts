@@ -66,10 +66,11 @@ export function limitLabel(limit: SimLimit, index: number): string {
 // Why allowed values can't be drawn at the moment. A mistake in the definition is reported there.
 export function limitWarnings(model: SimulationModel, values = model.limitValues()): string[] {
 	const { limits, graph } = model.config;
+	const allowed = model.allowedRange(values);
 	return values.flatMap((result, index) => {
 		const reason = !result ? "" : result.issue ? numberIssueText(result.issue) : graph.yScale === "logarithmic" && result.value <= 0 ? t("sim.limitLog") : "";
 		return reason ? [t("sim.limitHidden", { name: limitLabel(limits[index], index), reason })] : [];
-	});
+	}).concat(allowed === "unknown" ? [t("sim.fillUnknown")] : allowed === "empty" ? [t("sim.fillEmpty")] : []);
 }
 
 export function itemLabel(item: SimItem, index: number, title: string, count: number): string {

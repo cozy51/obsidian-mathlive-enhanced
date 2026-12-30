@@ -3,6 +3,7 @@
 // (tests/unit/simulation-config.test.ts).
 
 import { LIMITS, type ScaleType, type SeriesType, tidy } from "./config";
+import type { LimitFill } from "./spec";
 
 export interface AxisScale {
 	type: ScaleType;
@@ -136,6 +137,26 @@ export interface CurvePoint {
 
 // The vertical range that shows the curves. A pole (1/x, tan x) doesn't flatten everything else:
 // far-off values are left outside unless they are most of the curve.
+// What all limits with a side allow together. `null`: none has a side. "unknown": one can't be
+// calculated, so no range would be right. "empty": they exclude each other.
+export function allowedRange(limits: readonly { fill: LimitFill; value: number }[]): { low: number; high: number } | "unknown" | "empty" | null {
+	const used = limits.filter((limit) => limit.fill !== "none");
+	if (used.length === 0) {
+		return null;
+	}
+	if (used.some((limit) => !Number.isFinite(limit.value))) {
+		return "unknown";
+	}
+	const values = (fill: LimitFill) => used.filter((limit) => limit.fill === fill).map((limit) => limit.value);
+	const low = Math.max(-Infinity, ...values("above"));
+	const high = Math.min(Infinity, ...values("below"));
+	// Equal values from different formulas may differ in the last digit.
+	if (low > high && low - high <= 1e-12 * Math.max(Math.abs(low), Math.abs(high))) {
+		return { low: high, high };
+	}
+	return low > high ? "empty" : { low, high };
+}
+
 export function valueRange(curves: readonly (readonly CurvePoint[])[], type: ScaleType, include: readonly number[], fromZero: boolean): [number, number] {
 	const usable = (value: number) => Number.isFinite(value) && (type === "linear" || value > 0);
 	const values: number[] = [];

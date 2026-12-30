@@ -7,7 +7,7 @@ import type { Expr } from "../calc/latex-parser";
 import { compile, EvalContext, type NumberFunction, type NumberResult, run, Slots } from "./compile";
 import { nearestOf, type SimConfig, type SimItem, type SimVariable, tidy } from "./config";
 import { toLatex } from "./expression";
-import { type AxisScale, axisScale, type CurvePoint, pointsFor, samplePositions } from "./plot";
+import { allowedRange, type AxisScale, axisScale, type CurvePoint, pointsFor, samplePositions } from "./plot";
 
 export interface ItemResult {
 	item: SimItem;
@@ -190,6 +190,11 @@ export class SimulationModel {
 	limitValues(): (NumberResult | null)[] {
 		this.ctx.refill();
 		return this.limitFunctions.map((fn) => (fn ? run(fn, this.ctx) : null));
+	}
+
+	// The range that the limits allow together, as in plot.ts.
+	allowedRange(values = this.limitValues()) {
+		return allowedRange(this.config.limits.map(({ fill }, index) => ({ fill, value: values[index] && !values[index].issue ? values[index].value : Number.NaN })));
 	}
 
 	// Whether a limit changes with the variable on the horizontal axis.

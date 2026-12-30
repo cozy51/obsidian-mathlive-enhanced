@@ -30,7 +30,7 @@ const HEADINGS: Record<Section, Bilingual> = {
 	variables: ["variables: 変数ごとの設定", "variables: settings of each variable"],
 	series: ["series: 比較する数式ごとの設定", "series: settings of each formula compared"],
 	reference: ["reference: 基準値", "reference: the value to compare with"],
-	limits: ["limits: 許容値・規格値(グラフの水平線)", "limits: allowed values (horizontal lines in the graph)"],
+	limits: ["limits: 許容値・規格値(グラフの水平線と許容範囲)", "limits: allowed values (horizontal lines and the allowed range in the graph)"],
 	graph: ["graph: グラフ", "graph"],
 	display: ["display: 表示項目と表示精度", "display: what to show, and precision"],
 	animation: ["animation: アニメーション", "animation"],
@@ -59,6 +59,18 @@ function usageTable(usages: readonly Usage[]): string {
 	return `${say(["| 書き方 | 内容 |", "| Written | Meaning |"])}\n| --- | --- |\n${usages.map(({ usage, about }) => `| \`${usage}\` | ${say(about)} |`).join("\n")}`;
 }
 
+// How the sides of several limits work together.
+function limitNotes(): string {
+	return bullets([
+		["上限規制: `- {label: 許容上限, value: 0.5, fill: below}` は 0.5 以下を塗る。", "Upper limit: `- {label: Upper, value: 0.5, fill: below}` shades 0.5 and below."],
+		["下限規制: `- {label: 必要安全率, value: 1.5, fill: above}` は 1.5 以上を塗る。", "Lower limit: `- {label: Needed safety, value: 1.5, fill: above}` shades 1.5 and above."],
+		["上下限規制: `- {label: 許容上限, value: 10.2, fill: below}` と `- {label: 許容下限, value: 9.8, fill: above}` を並べると、9.8〜10.2 だけを塗る。", "Both: `- {label: Upper, value: 10.2, fill: below}` and `- {label: Lower, value: 9.8, fill: above}` shade only 9.8 to 10.2."],
+		["許容値と目標値の併用: `- {label: 許容たわみ量, value: delta_allow, fill: below}` と `- {label: 設計目標値, value: delta_allow*0.5, color: \"#16A34A\"}` では、目標値は線だけになる。", "Allowed value with a target: `- {label: Allowed, value: delta_allow, fill: below}` and `- {label: Target, value: delta_allow*0.5, color: \"#16A34A\"}`; the target is only a line."],
+		["`below` が複数なら最も小さい値以下、`above` が複数なら最も大きい値以上になる。下限が上限より大きいとき、または計算できない条件があるときは塗らずに警告を出す。", "Of several `below` the smallest counts, of several `above` the largest. When the lower limit is above the upper one, or one can't be calculated, nothing is shaded and a warning is shown."],
+		["`fill` を省略すると水平線だけになる。", "Without `fill` there is only the line."],
+	]);
+}
+
 // The settings. `level` is the Markdown level of its headings.
 export function yamlSpec(level = 3): string {
 	const notes = bullets([
@@ -69,7 +81,7 @@ export function yamlSpec(level = 3): string {
 		["`x0` と `x_0`、`omega` と `ω` は同じ変数になる。", "`x0` and `x_0`, and `omega` and `ω`, are the same variable."],
 		["数式で使う変数はすべて `variables` に定義する。固定の値は、数式に直接書くか変数にする。", "Define every variable of the formulas in `variables`. Write fixed values into the formula, or make them variables."],
 	]);
-	const sections = SECTIONS.map((section) => `${"#".repeat(level)} ${say(HEADINGS[section])}\n\n${settingsTable(section)}`);
+	const sections = SECTIONS.map((section) => `${"#".repeat(level)} ${say(HEADINGS[section])}\n\n${settingsTable(section)}${section === "limits" ? `\n\n${limitNotes()}` : ""}`);
 	return `${notes}\n\n${sections.join("\n\n")}`;
 }
 
@@ -152,8 +164,8 @@ const list = (texts: string[]) => (texts.length > 0 ? texts.map((text) => `- ${t
 
 function context({ version, request }: AiContextOptions, fix: AiFixOptions | null): string {
 	const about = say([
-		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーション、許容値の水平線に対応する。許容値(\`limits\`)は線を引くだけで、OK / NG の判定や範囲の塗りつぶしはできない。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
-		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, and draw allowed values as horizontal lines. Allowed values (\`limits\`) are only lines: there is no pass/fail judgement and no shaded range. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
+		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーション、許容値の水平線と許容範囲の塗りつぶしに対応する。OK / NG の判定、許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定、離れた複数の許容範囲、曲線の間の塗りつぶしはできない。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
+		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, draw allowed values as horizontal lines and shade the allowed range. There is no pass/fail judgement, no shading outside the allowed range, no setting for the colour or opacity of the shading, no separate allowed ranges and no shading between curves. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
 	]);
 	const given: [Bilingual, string][] = fix
 		? [

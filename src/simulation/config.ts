@@ -21,7 +21,9 @@ import {
 	type DisplayKey,
 	isKnown,
 	LIMITS,
+	LIMIT_FILLS,
 	LINE_STYLES,
+	type LimitFill,
 	type LineStyle,
 	PRECISION_MODES,
 	SCALE_TYPES,
@@ -31,7 +33,7 @@ import {
 	type SeriesType,
 } from "./spec";
 
-export { CONTROL_TYPES, DISPLAY_DEFAULTS, DISPLAY_KEYS, LIMITS, LINE_STYLES, SERIES_TYPES };
+export { CONTROL_TYPES, DISPLAY_DEFAULTS, DISPLAY_KEYS, LIMITS, LIMIT_FILLS, LINE_STYLES, SERIES_TYPES };
 export type { ControlType, DisplayKey, LineStyle, ScaleType, SeriesType };
 
 export const SIMULATION_LANGUAGE = "simulation";
@@ -123,6 +125,7 @@ export interface SimLimit {
 	color: string;
 	lineStyle: LineStyle;
 	lineWidth: number;
+	fill: LimitFill;
 }
 
 export interface SimProblem {
@@ -679,6 +682,7 @@ class ConfigReader {
 				color: this.color(entry, path, "var(--mle-sim-limit)"),
 				lineStyle: this.choice(entry, "lineStyle", path, LINE_STYLES, "dashed"),
 				lineWidth: within(this.number(entry, "lineWidth", path, DEFAULTS.limitWidth), LIMITS.lineWidth),
+				fill: this.choice(entry, "fill", path, LIMIT_FILLS, "none"),
 			};
 		});
 	}

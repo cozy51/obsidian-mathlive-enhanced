@@ -115,7 +115,7 @@ display:
 
 ```simulation
 title: 丸棒の引張応力と許容応力
-description: 規格の直径から選び、引張応力が許容応力の線より下になる太さを探す
+description: 規格の直径から選び、引張応力が許容範囲(緑)に入る太さを探す
 formula: sigma = F*1000/(pi/4*d^2)
 label: 引張応力
 unit: MPa
@@ -158,6 +158,7 @@ limits:
   - label: 許容応力
     value: sigma_y/S
     color: "#DC2626"
+    fill: below
 
 graph:
   x: d

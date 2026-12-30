@@ -479,6 +479,115 @@ limits: [{label: 高い値, value: 500}, {label: 差, value: k-5}, {label: 商, 
 		await expect(result(sim)).toHaveText("56");
 	});
 
+	test("the allowed range is shaded behind everything, and follows variables, zoom and size", async ({ page, obsidian }) => {
+		const graph = (limits, more = "") => only(`formula: k*x
+variables: {k: {min: 0, max: 10, default: 5}, x: {min: 1, max: 10, default: 5}}
+graph: {x: x${more}}
+animation: {variable: k, duration: 1500, loop: false}
+limits: [${limits}]`);
+		const sim = sims(page).first();
+		const area = sim.locator(".mle-sim-allowed");
+		const note = sim.locator(".mle-sim-graph-note");
+		// The area, the plot and the lines, in the picture's own units.
+		const read = () => sim.evaluate((el) => {
+			const number = (each, name) => Number(each.getAttribute(name));
+			const rect = el.querySelector(".mle-sim-allowed");
+			const clip = el.querySelector("clipPath rect");
+			return {
+				top: rect && number(rect, "y"),
+				bottom: rect && number(rect, "y") + number(rect, "height"),
+				wide: rect && number(rect, "x") === number(clip, "x") && number(rect, "width") === number(clip, "width"),
+				plotTop: number(clip, "y") + 1,
+				plotBottom: number(clip, "y") + number(clip, "height") - 1,
+				lines: [...el.querySelectorAll(".mle-sim-limit-line")].map((line) => number(line, "y1")),
+			};
+		});
+		const close = (a, b) => expect(Math.abs(a - b)).toBeLessThan(0.1);
+		// The graph is drawn in the frame after a change.
+		const drawn = () => page.evaluate(() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve(true)))));
+		const set = async (name, value) => {
+			await input(sim, name).fill(value);
+			await input(sim, name).press("Enter");
+			await drawn();
+		};
+
+		await openNote(page, obsidian, graph("{value: 20}"));
+		await expect(sim.locator(".mle-sim-limit-line")).toHaveCount(1);
+		await expect(area).toHaveCount(0);
+
+		await openNote(page, obsidian, graph("{value: 20, fill: below}, {value: 10, fill: none}"));
+		await expect(area).toHaveCount(1);
+		let now = await read();
+		close(now.top, now.lines[0]);
+		close(now.bottom, now.plotBottom);
+		expect(now.wide).toBe(true);
+		await expect(area).toHaveCSS("fill-opacity", "0.15");
+		// Right after the definitions: grid, curves, lines, marks and names all come later.
+		expect(await area.evaluate((el) => el.previousElementSibling.tagName + el.nextElementSibling.getAttribute("class"))).toBe("defsmle-sim-grid");
+
+		await openNote(page, obsidian, graph("{value: 20, fill: above}"));
+		await expect(area).toHaveCount(1);
+		now = await read();
+		close(now.top, now.plotTop);
+		close(now.bottom, now.lines[0]);
+
+		await openNote(page, obsidian, graph("{value: 8*k, fill: below}, {value: 60, fill: below}, {value: 20, fill: above}, {value: 5, fill: above}"));
+		await expect(area).toHaveCount(1);
+		const within = async () => {
+			const at = await read();
+			close(at.top, Math.max(at.plotTop, Math.min(at.plotBottom, at.lines[0])));
+			close(at.bottom, Math.max(at.plotTop, Math.min(at.plotBottom, at.lines[2])));
+			return at;
+		};
+		now = await within();
+		await set("k", "4");
+		expect((await within()).top).not.toBe(now.top);
+		await sim.locator(".mle-sim-tool[aria-label='拡大']").click();
+		await expect(sim.locator(".mle-sim-svg")).toHaveClass(/is-zoomed/);
+		await within();
+		await sim.locator(".mle-sim-svg").dblclick();
+		await sim.evaluate((el) => el.setCssStyles({ width: "380px" }));
+		await drawn();
+		expect((await within()).wide).toBe(true);
+		// The wrong way round, equal, and right again.
+		await set("k", "2");
+		await expect(area).toHaveCount(0);
+		await expect(note).toHaveText("下限が上限より大きいため、許容範囲がありません。");
+		await set("k", "2.5");
+		await expect(area).toHaveCount(0);
+		await expect(note).toHaveText("");
+		const seen = await sim.evaluate(async (el) => {
+			const found = new Set();
+			el.querySelector(".mle-sim-play").click();
+			const start = performance.now();
+			while (performance.now() - start < 1300) {
+				found.add(el.querySelector(".mle-sim-allowed")?.getAttribute("height"));
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+			return found.size;
+		});
+		expect(seen).toBeGreaterThan(5);
+
+		// One that can't be calculated: no half of the range.
+		await openNote(page, obsidian, graph("{label: 上限, value: 100/(k-5), fill: below}, {value: 10, fill: above}"));
+		await expect(note).toContainText("計算できない許容値があるため、許容範囲を塗りつぶしていません。");
+		await expect(area).toHaveCount(0);
+		await set("k", "7");
+		await expect(area).toHaveCount(1);
+		await expect(note).toHaveText("");
+
+		// Logarithmic: only the positive part, and a set range is kept.
+		await openNote(page, obsidian, graph("{value: 20, fill: below}, {value: k-5, fill: above}", ", yScale: logarithmic, yMin: 1, yMax: 100"));
+		await expect(area).toHaveCount(1);
+		now = await read();
+		close(now.top, now.lines[0]);
+		close(now.bottom, now.plotBottom);
+		close(now.top, now.plotBottom - (now.plotBottom - now.plotTop) * (Math.log10(20) / 2));
+		await openNote(page, obsidian, graph("{value: 500, fill: above}", ", yMin: 0, yMax: 100"));
+		await expect(sim.locator(".mle-sim-curve")).toHaveCount(1);
+		await expect(area).toHaveCount(0);
+	});
+
 	test("presets only: slider, keys, number box, graph and animation", async ({ page, obsidian }) => {
 		await openNote(page, obsidian, only(ROD));
 		const sim = sims(page).first();
@@ -719,7 +828,11 @@ test.describe("making and editing", () => {
 		await expect(cards.nth(1).locator("input").nth(1)).toHaveValue("120");
 		await cards.nth(1).locator("input").nth(0).fill("許容上限");
 		await cards.nth(1).locator("input").nth(1).fill("15*k");
-		await cards.nth(1).locator("select").selectOption("dotted");
+		await cards.nth(1).locator("select").nth(0).selectOption("dotted");
+		await expect(cards.nth(1).locator("select").nth(1)).toHaveValue("none");
+		await cards.nth(1).locator("select").nth(1).selectOption({ label: "水平線より下" });
+		await cards.nth(0).locator("select").nth(1).selectOption({ label: "水平線より上" });
+		await expect(editor(page).locator(".mle-sim-preview .mle-sim-allowed")).toHaveCount(1);
 		await cards.nth(1).locator("input[type=text]").nth(2).fill("#D97706");
 		await expect(editor(page).locator(".mle-sim-preview .mle-sim-limit-text")).toHaveText(["許容下限 90", "許容上限 180"]);
 		await section("variables").locator("tbody[data-variable='x'] [data-setting='presetOnly']").check();
@@ -731,18 +844,19 @@ test.describe("making and editing", () => {
 		// There and back: YAML, form, note.
 		await editor(page).locator(".mle-segmented button", { hasText: "YAML" }).click();
 		const yaml = await editor(page).locator("textarea.mle-sim-yaml").inputValue();
-		for (const part of ["label: 許容下限", "lineWidth: 4", "value: 15*k", "lineStyle: dotted", 'color: "#D97706"', "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: true"]) {
+		for (const part of ["label: 許容下限", "lineWidth: 4", "value: 15*k", "lineStyle: dotted", "fill: below", "fill: above", 'color: "#D97706"', "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: true"]) {
 			expect(yaml).toContain(part);
 		}
 		await editor(page).locator(".mle-segmented button", { hasText: "フォーム" }).click();
 		await expect(cards.nth(1).locator("input").nth(1)).toHaveValue("15*k");
+		await expect(cards.nth(1).locator("select").nth(1)).toHaveValue("below");
 		await cards.nth(0).locator("button[aria-label='削除']").click();
 		await expect(cards).toHaveCount(1);
 		await editor(page).locator(".mle-sim-save").click();
 		await expect(editor(page)).toHaveCount(0);
 		const saved = await noteText(page);
 		expect(saved).not.toContain("許容下限");
-		expect(saved).toContain('limits:\n  - value: 15*k\n    label: 許容上限\n    lineStyle: dotted\n    color: "#D97706"');
+		expect(saved).toContain('limits:\n  - value: 15*k\n    label: 許容上限\n    lineStyle: dotted\n    fill: below\n    color: "#D97706"');
 	});
 
 	test("typing in MathLive's field changes the definition", async ({ page, obsidian }) => {

@@ -8,11 +8,14 @@ import { getLanguage, type MessageKey, t } from "../i18n";
 export type ScaleType = "linear" | "logarithmic";
 export type SeriesType = "line" | "scatter" | "bar" | "step";
 export type LineStyle = "solid" | "dashed" | "dotted";
+// The side of a limit that is allowed.
+export type LimitFill = "none" | "below" | "above";
 export type ControlType = "both" | "slider" | "input";
 
 export const SCALE_TYPES: readonly ScaleType[] = ["linear", "logarithmic"];
 export const SERIES_TYPES: readonly SeriesType[] = ["line", "scatter", "bar", "step"];
 export const LINE_STYLES: readonly LineStyle[] = ["solid", "dashed", "dotted"];
+export const LIMIT_FILLS: readonly LimitFill[] = ["none", "below", "above"];
 export const CONTROL_TYPES: readonly ControlType[] = ["both", "slider", "input"];
 export const PRECISION_MODES = ["decimals", "significant"] as const;
 
@@ -162,6 +165,7 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		color: { type: "color", fallback: ["赤", "red"], about: LINE_FIELDS.color.about },
 		lineStyle: { ...LINE_FIELDS.lineStyle, fallback: "dashed" },
 		lineWidth: { ...LINE_FIELDS.lineWidth, fallback: DEFAULTS.limitWidth },
+		fill: { type: LIMIT_FILLS, fallback: "none", about: ["許容範囲の塗りつぶし。`below` は線より下、`above` は線より上を許容範囲とし、すべてを同時に満たす範囲だけを薄い緑で塗る。`none` は線だけ", "shades the allowed range: `below` or `above` the line. Only the range that meets all of them is shaded, in light green. `none`: only the line"] },
 	},
 	graph: {
 		enabled: { type: "boolean", fallback: true, about: ["グラフを表示する", "show the graph"] },

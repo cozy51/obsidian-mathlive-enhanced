@@ -21,7 +21,7 @@ Formulas are saved as standard `$...$` / `$$...$$` LaTeX in your notes, so they 
 - **52 templates** for basic math, machine design (stress, bending, torsion, second moment of area, section modulus, deflection, buckling, torque, power, springs, bearing life, thermal expansion…) and electricity/physics, each with variable meanings, units and conditions. Add, edit and delete your own.
 - **Favorites** with categories, descriptions and tags: search, sort, insert in one click, recently used, JSON export/import.
 - **Calculation (Mathcad-style)**: give a formula's variables values and units and the result updates as you type. Variables are found automatically; units are converted and checked by dimension (mm, N, MPa, N/mm², N·mm, kW…); formulas in a note share variables top to bottom; circular references, division by zero and unit mismatches are reported; significant digits are configurable. The formula stays standard LaTeX and only the values are saved, in a code block under it (results are recalculated, never saved). Works offline.
-- **Simulations**: paste a `simulation` code block and move its variables with sliders while the result and graph follow. Several variables and formulas, logarithmic scales, comparison with a reference value, lines for allowed values, animation, PNG/SVG/CSV export, a form for making and editing them, and 20 templates (math, machine design, physics).
+- **Simulations**: paste a `simulation` code block and move its variables with sliders while the result and graph follow. Several variables and formulas, logarithmic scales, comparison with a reference value, lines and shading for allowed values, animation, PNG/SVG/CSV export, a form for making and editing them, and 20 templates (math, machine design, physics).
 - **Japanese / English** UI (automatic by default, following Obsidian).
 - Follows light, dark and community themes.
 
@@ -93,7 +93,7 @@ display: {error: true, relativeError: true, precision: 9}
 ````
 
 - Or run **Create a simulation** (a form with a live preview) or **Insert a simulation template**.
-- Optional: `limits` draws allowed or standard values as horizontal lines (numbers or formulas of the variables), `presetOnly: true` lets a variable take only its `presets`, and in `display`, `thousandsSeparator: true` writes 14,207 and `formulaCollapsed: true` starts with the formula folded.
+- Optional: `limits` draws allowed or standard values as horizontal lines (numbers or formulas of the variables) and shades the allowed range with `fill: below` or `fill: above`, `presetOnly: true` lets a variable take only its `presets`, and in `display`, `thousandsSeparator: true` writes 14,207 and `formulaCollapsed: true` starts with the formula folded.
 - Moving a slider never changes the note; only **Save current values as starting values** and the editor window do.
 - Formulas are read by the plugin's own parser: no `eval`, no network.
 - **Have an AI write it**: in the editor window's YAML tab, press **Copy context for AI**, write what you want and copy, paste it into any AI chat and send it, then **Paste YAML** with the answer. **Copy context for AI fixes** asks what to change and adds the current YAML and its errors. The plugin sends nothing and needs no API key.
@@ -114,7 +114,7 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (282, of which 131 for simulations) and UI tests (95, of which 27 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (296, of which 145 for simulations) and UI tests (96, of which 28 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 

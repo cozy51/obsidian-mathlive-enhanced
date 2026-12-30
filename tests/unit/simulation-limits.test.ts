@@ -4,7 +4,7 @@ import { formatNumber } from "../../src/calc/format";
 import { setLanguage } from "../../src/i18n";
 import { parseSimulation } from "../../src/simulation/config";
 import { SimulationModel } from "../../src/simulation/model";
-import { tickText } from "../../src/simulation/plot";
+import { allowedRange, tickText } from "../../src/simulation/plot";
 import { readRaw, updateYaml, withDefaults } from "../../src/simulation/yaml";
 
 vi.mock("../../src/ui/calc-panel", () => ({ issueText: (issue: { code: string }) => issue.code }));
@@ -23,7 +23,7 @@ describe("allowed values", () => {
 		expect(config.unknown).toEqual([]);
 		expect(config.limits).toMatchObject([
 			{ label: "許容上限", source: "150", color: "#DC2626", lineStyle: "dotted", lineWidth: 3 },
-			{ label: "", source: "100", color: "var(--mle-sim-limit)", lineStyle: "dashed", lineWidth: 2 },
+			{ label: "", source: "100", color: "var(--mle-sim-limit)", lineStyle: "dashed", lineWidth: 2, fill: "none" },
 		]);
 	});
 
@@ -64,6 +64,48 @@ describe("allowed values", () => {
 		expect(limitWarnings(model)).toEqual(["「規格値1」の線を表示できません。対数軸では 0 以下の値を表示できません。"]);
 		model.set("k", 11);
 		expect(limitWarnings(model)).toEqual([]);
+	});
+});
+
+describe("the allowed range", () => {
+	const below = (value: number) => ({ fill: "below", value }) as const;
+	const above = (value: number) => ({ fill: "above", value }) as const;
+	const none = (value: number) => ({ fill: "none", value }) as const;
+
+	it.each([
+		["nothing", [], null],
+		["only lines", [none(3), none(Number.NaN)], null],
+		["an upper limit", [below(0.5)], { low: -Infinity, high: 0.5 }],
+		["a lower limit", [above(1.5)], { low: 1.5, high: Infinity }],
+		["both", [below(10.2), above(9.8)], { low: 9.8, high: 10.2 }],
+		["several of each", [below(9), below(7), above(-2), above(1), below(8)], { low: 1, high: 7 }],
+		["a target beside it", [below(4), none(2)], { low: -Infinity, high: 4 }],
+		["a target that can't be calculated", [below(4), none(Number.NaN)], { low: -Infinity, high: 4 }],
+		["limits the wrong way round", [below(1), above(2)], "empty"],
+		["equal limits", [below(2), above(2)], { low: 2, high: 2 }],
+		["limits equal but for rounding", [below(0.3), above(0.1 + 0.2)], { low: 0.3, high: 0.3 }],
+		["a limit that can't be calculated", [below(1), above(Number.NaN)], "unknown"],
+	] as const)("of %s", (_name, limits, range) => {
+		expect(allowedRange(limits)).toEqual(range);
+	});
+
+	it("follows the variables, and says why there is none", () => {
+		const model = new SimulationModel(parseSimulation(`${BASE}limits: [{value: 20*k, fill: below}, {value: 100, fill: above}, {value: 1/(k-10), fill: none}]`));
+		expect(model.allowedRange()).toEqual({ low: 100, high: 200 });
+		model.set("k", 7);
+		expect(model.allowedRange()).toEqual({ low: 100, high: 140 });
+		expect(limitWarnings(model)).toEqual([]);
+		model.set("k", 3);
+		expect(limitWarnings(model)).toEqual(["下限が上限より大きいため、許容範囲がありません。"]);
+		const broken = `${BASE}limits: [{label: 上限, value: 1/(k-10), fill: below}, {value: 1, fill: above}]`;
+		expect(diagnose(broken).warnings).toEqual(["「上限」の線を表示できません。divByZero", "計算できない許容値があるため、許容範囲を塗りつぶしていません。"]);
+		// A formula that can't be read at all is no reason to show the other side alone.
+		expect(new SimulationModel(parseSimulation(`${BASE}limits: [{value: k*z, fill: below}, {value: 1, fill: above}]`)).allowedRange()).toBe("unknown");
+	});
+
+	it("takes only the three words", () => {
+		expect(errors(`${BASE}limits: [{value: 1, fill: between}]`)).toEqual([expect.stringMatching(/limits\.0\.fill の値「between」は使えません。使える値: none.*below.*above/)]);
+		expect(diagnose(`${BASE}limits: [{value: 1, fill: below, fillColor: red}]`).warnings).toEqual([expect.stringContaining("limits.0.fillColor")]);
 	});
 });
 
@@ -156,7 +198,9 @@ limits:
     color: "#DC2626"
     lineStyle: dotted
     lineWidth: 3
+    fill: below
   - value: 100
+    fill: none
 
 display:
   thousandsSeparator: true
