@@ -81,11 +81,12 @@ describe("the context for an AI", () => {
 	});
 
 	it("tells the defaults that are really used", () => {
-		const config = parseSimulation(`${HOOKE}\nseries: [k]\nanimation: {}`);
+		const config = parseSimulation(`${HOOKE}\nseries: [k]\nanimation: {}\nlimits: [{value: 5}]`);
 		const actual: Record<string, Record<string, unknown>> = {
 			"": { collapsed: config.collapsed },
 			variables: { ...config.variables[0] },
 			series: { ...config.items[1] },
+			limits: { ...config.limits[0] },
 			graph: { ...config.items[0], ...config.graph },
 			display: { ...config.display },
 			animation: { ...config.animation },
@@ -107,6 +108,7 @@ describe("the context for an AI", () => {
 		const place: Record<string, (key: string, value: string) => string> = {
 			variables: (key, value) => `formula: x\nvariables: {x: {min: 1, max: 9, ${key}: ${value}}}`,
 			series: (key, value) => `series: [{formula: x, ${key}: ${value}}]\nvariables: {x: {min: 1, max: 9}}`,
+			limits: (key, value) => `formula: x\nlimits: [{value: 5, ${key}: ${value}}]\nvariables: {x: {min: 1, max: 9}}`,
 			graph: (key, value) => `formula: x\nvariables: {x: {min: 1, max: 9}}\ngraph: {${key}: ${value}}`,
 			display: (key, value) => `formula: x\nvariables: {x: {min: 1, max: 9}}\ndisplay: {${key}: ${value}}`,
 		};
@@ -119,6 +121,13 @@ describe("the context for an AI", () => {
 					expect(parseSimulation(write(key, "zzz")).problems, `${section}.${key}`).toHaveLength(1);
 				}
 			}
+		}
+	});
+
+	it("explains the allowed values, presets only, separators and folding, and what doesn't exist", () => {
+		const text = aiContext({ version: "1", request: REQUEST });
+		for (const part of ["OK / NG の判定や範囲の塗りつぶしはできない", "### limits: 許容値・規格値", "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: false", "value: sigma_y/S"]) {
+			expect(text).toContain(part);
 		}
 	});
 

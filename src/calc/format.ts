@@ -11,6 +11,8 @@ export interface NumberFormat {
 	mode: RoundingMode;
 	// Significant digits (mode "significant") or digits after the decimal point ("decimals").
 	digits: number;
+	// 14207 as 14,207. Large numbers are then written out up to 10^12 instead of 10^6.
+	thousands?: boolean;
 }
 
 export const DEFAULT_NUMBER_FORMAT: NumberFormat = { mode: "significant", digits: 4 };
@@ -24,6 +26,12 @@ function trimZeros(text: string): string {
 	return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
 }
 
+// A comma after every three digits before the decimal point.
+export function groupDigits(text: string, comma = ","): string {
+	const [whole, ...decimals] = text.split(".");
+	return [whole.replace(/\B(?=(?:\d{3})+$)/g, comma), ...decimals].join(".");
+}
+
 export function formatNumber(value: number, format: NumberFormat = DEFAULT_NUMBER_FORMAT): FormattedNumber {
 	if (!Number.isFinite(value)) {
 		return { text: String(value), latex: String(value) };
@@ -34,6 +42,8 @@ export function formatNumber(value: number, format: NumberFormat = DEFAULT_NUMBE
 	}
 	const digits = Math.max(0, Math.min(15, Math.round(format.digits)));
 	const exponent = Math.floor(Math.log10(Math.abs(value)));
+	const plain = (text: string) => (format.thousands ? { text: groupDigits(text), latex: groupDigits(text, "{,}") } : { text, latex: text });
+	const writtenOut = format.thousands ? 12 : 6;
 	const scientific = (mantissaDigits: number, keepZeros: boolean) => {
 		const [mantissa, exp] = value.toExponential(mantissaDigits).split("e");
 		const m = keepZeros ? mantissa : trimZeros(mantissa);
@@ -44,21 +54,21 @@ export function formatNumber(value: number, format: NumberFormat = DEFAULT_NUMBE
 		// Digits before the decimal point are never rounded away: 61253 stays 61253 with 4
 		// significant digits (not 61250, which would read as a different value). Only values
 		// written with a power of ten (10^6 and more) are cut to the significant digits.
-		const significant = exponent >= 0 && exponent < 6 ? Math.max(1, digits, exponent + 1) : Math.max(1, digits);
+		const significant = exponent >= 0 && exponent < writtenOut ? Math.max(1, digits, exponent + 1) : Math.max(1, digits);
 		const rounded = Number(value.toPrecision(significant));
 		const roundedExponent = rounded === 0 ? exponent : Math.floor(Math.log10(Math.abs(rounded)));
-		if (roundedExponent >= 6 || roundedExponent < -4) {
+		if (roundedExponent >= writtenOut || roundedExponent < -4) {
 			return scientific(significant - 1, false);
 		}
 		const text = trimZeros(rounded.toFixed(Math.max(0, significant - 1 - roundedExponent)));
-		return { text: text === "-0" ? "0" : text, latex: text === "-0" ? "0" : text };
+		return plain(text === "-0" ? "0" : text);
 	}
 	if (Math.abs(value) >= 1e12 || Math.abs(value) < Math.pow(10, -digits) / 2) {
 		return scientific(Math.max(digits, 1), true);
 	}
 	const text = value.toFixed(digits);
 	const clean = /^-0(\.0*)?$/.test(text) ? text.slice(1) : text;
-	return { text: clean, latex: clean };
+	return plain(clean);
 }
 
 export interface FormattedQuantity {

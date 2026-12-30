@@ -3,7 +3,7 @@
 import { type MessageKey, t } from "../i18n";
 import type { Issue } from "../calc/latex-parser";
 import type { NumberIssue } from "../simulation/compile";
-import { parseSimulation, type SimItem, type SimProblem } from "../simulation/config";
+import { parseSimulation, type SimItem, type SimLimit, type SimProblem } from "../simulation/config";
 import { SimulationModel } from "../simulation/model";
 import { issueText } from "./calc-panel";
 
@@ -30,7 +30,7 @@ export function problemText(problem: SimProblem): string {
 	if (typeof params.issue === "string") {
 		params.issue = formulaIssueText(JSON.parse(params.issue) as Issue);
 	}
-	if (params.what === "variables" || params.what === "series") {
+	if (params.what === "variables" || params.what === "series" || params.what === "limits") {
 		params.what = t(`sim.what.${params.what}` as MessageKey);
 	}
 	const text = t(problem.key, params);
@@ -46,13 +46,30 @@ export function diagnose(source: string): { errors: string[]; warnings: string[]
 		warnings.push(t("sim.editor.unknown", { names: config.unknown.join(", ") }));
 	}
 	if (config.variables.length > 0) {
-		new SimulationModel(config).results().forEach(({ item, result }, index) => {
+		const model = new SimulationModel(config);
+		model.results().forEach(({ item, result }, index) => {
 			if (result?.issue) {
 				warnings.push(t("sim.ai.startIssue", { name: itemLabel(item, index, config.title, config.items.length), issue: numberIssueText(result.issue) }));
 			}
 		});
+		if (config.graph.enabled) {
+			warnings.push(...limitWarnings(model));
+		}
 	}
 	return { errors: of("error"), warnings };
+}
+
+export function limitLabel(limit: SimLimit, index: number): string {
+	return limit.label || t("sim.limitN", { n: index + 1 });
+}
+
+// Why allowed values can't be drawn at the moment. A mistake in the definition is reported there.
+export function limitWarnings(model: SimulationModel, values = model.limitValues()): string[] {
+	const { limits, graph } = model.config;
+	return values.flatMap((result, index) => {
+		const reason = !result ? "" : result.issue ? numberIssueText(result.issue) : graph.yScale === "logarithmic" && result.value <= 0 ? t("sim.limitLog") : "";
+		return reason ? [t("sim.limitHidden", { name: limitLabel(limits[index], index), reason })] : [];
+	});
 }
 
 export function itemLabel(item: SimItem, index: number, title: string, count: number): string {

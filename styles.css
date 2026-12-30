@@ -1686,6 +1686,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   --mle-sim-series-7: #6a4ce2;
   --mle-sim-series-8: #ec4647;
   --mle-sim-result: #00692a;
+  --mle-sim-limit: #dc2626;
   --mle-sim-fill-color: var(--mle-sim-series-1);
   /* Soft lines and surfaces from the text's own colour: a theme's border colour may be black. */
   --mle-sim-hairline: rgba(var(--mono-rgb-100, 128, 128, 128), 0.1);
@@ -1709,6 +1710,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   --mle-sim-series-7: #9887ef;
   --mle-sim-series-8: #eb6263;
   --mle-sim-result: #4cc97c;
+  --mle-sim-limit: #f87171;
   --mle-sim-soft: rgba(var(--mono-rgb-100, 128, 128, 128), 0.08);
   --mle-sim-soft-hover: rgba(var(--mono-rgb-100, 128, 128, 128), 0.14);
 }
@@ -1823,6 +1825,44 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 /* Formulas */
+.mle-sim-formula-area {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.mle-sim-formula-area > .mle-sim-formulas {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mle-sim button.mle-sim-formula-fold {
+  flex: none;
+  gap: 4px;
+  height: auto;
+  padding: 4px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-formula-fold-icon {
+  display: inline-flex;
+  --icon-size: var(--icon-s, 16px);
+}
+
+.mle-sim-formula-fold-icon svg {
+  transition: transform 120ms;
+}
+
+.mle-sim-formula-area.is-folded .mle-sim-formula-fold-icon svg {
+  transform: rotate(-90deg);
+}
+
+.mle-sim-formula-area:not(.is-folded) .mle-sim-formula-fold-text,
+.mle-sim-formula-area.is-folded > .mle-sim-formulas {
+  display: none;
+}
+
 .mle-sim-formulas {
   display: flex;
   flex-direction: column;
@@ -2422,6 +2462,16 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   font-size: 12px;
 }
 
+.mle-sim-limit-line {
+  stroke: var(--mle-sim-color);
+}
+
+.mle-sim-limit-text {
+  fill: var(--mle-sim-color);
+  font-size: 12px;
+  font-weight: var(--font-medium, 500);
+}
+
 .mle-sim-position {
   stroke: var(--mle-sim-color, var(--text-muted));
   stroke-width: 1.5;
@@ -2495,6 +2545,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 .mle-sim-graph-note:not(:empty) {
+  white-space: pre-line;
   color: var(--text-warning, var(--color-orange));
   font-size: var(--font-ui-smaller);
 }
@@ -2878,6 +2929,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 @media (prefers-reduced-motion: reduce) {
   .mle-sim-fold svg,
+  .mle-sim-formula-fold-icon svg,
   .mle-sim-halo,
   .mle-sim button,
   .mle-sim input[type="range"].mle-sim-slider::-webkit-slider-thumb {

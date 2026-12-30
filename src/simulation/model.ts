@@ -5,7 +5,7 @@
 import { formatNumber, type NumberFormat } from "../calc/format";
 import type { Expr } from "../calc/latex-parser";
 import { compile, EvalContext, type NumberFunction, type NumberResult, run, Slots } from "./compile";
-import { type SimConfig, type SimItem, type SimVariable, tidy } from "./config";
+import { nearestOf, type SimConfig, type SimItem, type SimVariable, tidy } from "./config";
 import { toLatex } from "./expression";
 import { type AxisScale, axisScale, type CurvePoint, pointsFor, samplePositions } from "./plot";
 
@@ -24,16 +24,23 @@ export class SimulationModel {
 	private readonly slots: Slots;
 	private readonly functions: (NumberFunction | null)[];
 	private readonly referenceFunction: NumberFunction | null;
+	private readonly limitFunctions: (NumberFunction | null)[];
 	private readonly scales = new Map<string, AxisScale>();
+	// The values of variables that take only their presets, in rising order.
+	private readonly choices = new Map<string, number[]>();
 
 	constructor(readonly config: SimConfig) {
 		this.slots = new Slots(config.variables.map((variable) => variable.name));
 		const read = (expr: Expr | null) => (expr ? compile(expr, this.slots) : null);
 		this.functions = config.items.map((item) => read(item.expr));
 		this.referenceFunction = read(config.reference?.expr ?? null);
+		this.limitFunctions = config.limits.map((limit) => read(limit.expr));
 		this.ctx = new EvalContext(this.slots.size);
 		for (const variable of config.variables) {
 			this.scales.set(variable.name, axisScale(variable.scale, variable.min, variable.max));
+			if (variable.presetOnly) {
+				this.choices.set(variable.name, [...new Set(variable.presets)].sort((a, b) => a - b));
+			}
 		}
 		this.reset();
 	}
@@ -47,7 +54,18 @@ export class SimulationModel {
 		return slot === undefined ? Number.NaN : this.ctx.values[slot];
 	}
 
-	// Sets a value, kept within the variable's limits. Returns the value used.
+	// How many values a variable has that takes only its presets; null for any other.
+	choiceCount(name: string): number | null {
+		return this.choices.get(name)?.length ?? null;
+	}
+
+	// The preset closest on the variable's own scale.
+	private nearestChoice(name: string, choices: readonly number[], value: number): number {
+		const scale = this.scales.get(name);
+		return nearestOf(choices, value, (a, b) => (scale ? Math.abs(scale.position(a) - scale.position(b)) : Math.abs(a - b)));
+	}
+
+	// Sets a value, kept within the variable's limits and, if it takes only those, on a preset. Returns the value used.
 	set(name: string, value: number): number {
 		const variable = this.variable(name);
 		const slot = this.slots.get(name);
@@ -55,7 +73,9 @@ export class SimulationModel {
 			return this.get(name);
 		}
 		const whole = variable.integer ? Math.round(value) : value;
-		const fitted = Math.min(variable.max, Math.max(variable.min, whole));
+		const inside = Math.min(variable.max, Math.max(variable.min, whole));
+		const choices = this.choices.get(name);
+		const fitted = choices ? this.nearestChoice(name, choices, inside) : inside;
 		this.ctx.values[slot] = fitted;
 		return fitted;
 	}
@@ -70,8 +90,12 @@ export class SimulationModel {
 		return this.config.variables.every((variable) => this.get(variable.name) === variable.default);
 	}
 
-	// A variable's place on its slider, 0…1, following its scale.
+	// A variable's place on its slider, 0…1, following its scale. Presets alone are evenly spaced.
 	position(name: string, value = this.get(name)): number {
+		const choices = this.choices.get(name);
+		if (choices) {
+			return choices.length > 1 ? choices.indexOf(this.nearestChoice(name, choices, value)) / (choices.length - 1) : 0;
+		}
 		return this.scales.get(name)?.position(value) ?? 0;
 	}
 
@@ -81,6 +105,11 @@ export class SimulationModel {
 		const scale = this.scales.get(name);
 		if (!variable || !scale) {
 			return Number.NaN;
+		}
+		const choices = this.choices.get(name);
+		if (choices) {
+			// Equal shares of the way, so an animation stays equally long on each.
+			return choices[Math.min(choices.length - 1, Math.max(0, Math.floor(position * choices.length)))];
 		}
 		if (position <= 0) {
 			return variable.min;
@@ -149,9 +178,23 @@ export class SimulationModel {
 		return this.at(x, () => (this.referenceFunction ? run(this.referenceFunction, this.ctx).value : Number.NaN));
 	}
 
-	get referenceMoves(): boolean {
-		const expr = this.config.reference?.expr;
+	private usesAxis(expr: Expr | null | undefined): boolean {
 		return Boolean(expr) && JSON.stringify(expr).includes(`"name":${JSON.stringify(this.config.graph.x)}`);
+	}
+
+	get referenceMoves(): boolean {
+		return this.usesAxis(this.config.reference?.expr);
+	}
+
+	// The allowed values at the current values of the variables. Null: the formula can't be used.
+	limitValues(): (NumberResult | null)[] {
+		this.ctx.refill();
+		return this.limitFunctions.map((fn) => (fn ? run(fn, this.ctx) : null));
+	}
+
+	// Whether a limit changes with the variable on the horizontal axis.
+	get limitsMove(): boolean {
+		return this.config.limits.some((limit) => this.usesAxis(limit.expr));
 	}
 
 	// A curve per item (empty when its formula can't be used). `tooHeavy` when the calculation was cut
@@ -210,7 +253,11 @@ export class SimulationModel {
 	}
 
 	numberFormat(fallback: NumberFormat): NumberFormat {
-		return this.config.precision ?? fallback;
+		return this.withSeparator(this.config.precision ?? fallback);
+	}
+
+	withSeparator(format: NumberFormat): NumberFormat {
+		return this.config.display.thousandsSeparator ? { ...format, thousands: true } : format;
 	}
 }
 

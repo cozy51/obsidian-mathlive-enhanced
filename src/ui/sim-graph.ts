@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { formatNumber, type NumberFormat } from "../calc/format";
 import type { SimItem } from "../simulation/config";
 import { type SimulationModel } from "../simulation/model";
-import { unitText } from "./sim-text";
+import { limitLabel, limitWarnings, unitText } from "./sim-text";
 import { type AxisScale, axisScale, axisTicks, type CurvePoint, tickText, valueRange } from "../simulation/plot";
 
 const DASHES: Record<SimItem["lineStyle"], string> = { solid: "", dashed: "7 4", dotted: "2 4" };
@@ -56,6 +56,8 @@ export class SimGraphView {
 	// Moving the point: "waiting" until a finger has clearly gone sideways, so scrolling stays possible.
 	private grab: { id: number; x: number; waiting: boolean } | null = null;
 	private width = 0;
+	// Where the names of lines already stand, so another one doesn't cover them.
+	private labels: { left: number; right: number; at: number }[] = [];
 
 	constructor(
 		parent: HTMLElement,
@@ -159,7 +161,8 @@ export class SimGraphView {
 		const shown = zoomed ? model.curves(x) : whole;
 		this.curves = this.visible(shown.curves);
 		const reference = graph.referenceLine && !model.referenceMoves ? [model.referenceAt(model.get(graph.x))] : [];
-		const auto = valueRange(this.visible(whole.curves), graph.yScale, reference, items.some((item) => item.type === "bar"));
+		const limits = model.limitValues();
+		const auto = valueRange(this.visible(whole.curves), graph.yScale, [...reference, ...limits.map((limit) => limit?.value ?? Number.NaN)], items.some((item) => item.type === "bar"));
 		let low = graph.yMin ?? auto[0];
 		let high = graph.yMax ?? auto[1];
 		if (low >= high) {
@@ -168,19 +171,19 @@ export class SimGraphView {
 		}
 		const baseY = axisScale(graph.yScale, low, high);
 		const y = zoomed ? axisScale(graph.yScale, baseY.value(this.zoom.y0), baseY.value(this.zoom.y1)) : baseY;
-		this.note.setText(shown.tooHeavy ? t("sim.issue.tooHeavy") : "");
+		this.note.setText([...(shown.tooHeavy ? [t("sim.issue.tooHeavy")] : []), ...limitWarnings(model, limits)].join("\n"));
 		this.paint(x, y);
 	}
 
 	private paint(x: AxisScale, y: AxisScale) {
-		const { graph, items } = this.hooks.model.config;
+		const { graph, items, display } = this.hooks.model.config;
 		const width = this.width;
 		const height = graph.height;
 		const svg = this.svg;
 		svg.empty();
 		svg.setAttrs({ width: String(width), height: String(height), viewBox: `0 0 ${width} ${height}` });
 		const yTicks = axisTicks(y, Math.max(2, Math.floor(height / 45)));
-		const labels = yTicks.filter((tick) => !tick.minor).map((tick) => tickText(tick.value));
+		const labels = yTicks.filter((tick) => !tick.minor).map((tick) => tickText(tick.value, display.thousandsSeparator));
 		const yTitle = axisTitle(graph.yLabel, graph.yUnit);
 		const xTitle = axisTitle(graph.xLabel, graph.xUnit);
 		const left = Math.min(width * 0.35, 10 + Math.max(14, ...labels.map((label) => label.length * 7.2)) + (yTitle ? 18 : 0));
@@ -199,7 +202,7 @@ export class SimGraphView {
 				grid.createSvg("line", { cls: tick.minor ? "mle-sim-grid-minor" : "mle-sim-grid-line", attr: { x1: left, x2: right, y1: at, y2: at } });
 			}
 			if (!tick.minor) {
-				svgText(text, tickText(tick.value), { x: left - 8, y: at + 4, "text-anchor": "end" });
+				svgText(text, tickText(tick.value, display.thousandsSeparator), { x: left - 8, y: at + 4, "text-anchor": "end" });
 			}
 		}
 		let lastEnd = -Infinity;
@@ -208,7 +211,7 @@ export class SimGraphView {
 			if (graph.grid) {
 				grid.createSvg("line", { cls: tick.minor ? "mle-sim-grid-minor" : ["mle-sim-grid-line", "is-vertical"], attr: { x1: at, x2: at, y1: top, y2: bottom } });
 			}
-			const label = tickText(tick.value);
+			const label = tickText(tick.value, display.thousandsSeparator);
 			const half = label.length * 3.7;
 			if (!tick.minor && at - half > lastEnd + 6) {
 				svgText(text, label, { x: Math.min(at, width - half - 1), y: bottom + 17, "text-anchor": "middle" });
@@ -224,9 +227,11 @@ export class SimGraphView {
 		}
 
 		const plot = svg.createSvg("g", { attr: { "clip-path": `url(#${this.clipId})` } });
+		this.labels = [];
 		if (graph.referenceLine) {
 			this.referenceLine(plot);
 		}
+		this.limitLines(plot);
 		const bars = items.map((item, index) => ({ item, index })).filter(({ item, index }) => item.type === "bar" && !this.hidden.has(index));
 		items.forEach((item, index) => this.curve(plot, item, this.curves[index] ?? [], bars.findIndex((each) => each.index === index), bars.length));
 		// Not clipped, so a point at the very edge is whole; those outside aren't drawn at all.
@@ -324,14 +329,52 @@ export class SimGraphView {
 		}
 		const y = this.py(value);
 		parent.createSvg("line", { cls: "mle-sim-reference", attr: { x1: layout.left, x2: layout.right, y1: y, y2: y } });
-		const label = `${config.reference.label || t("sim.reference")} ${formatNumber(value, { mode: "significant", digits: 5 }).text}`;
+		this.lineLabel(parent, `${config.reference.label || t("sim.reference")} ${this.short(value)}`, y, "mle-sim-reference-text");
+	}
+
+	// Allowed values: level lines at what they are now.
+	private limitLines(parent: SVGElement) {
+		const { model } = this.hooks;
+		const layout = this.layout as Layout;
+		const { limits, graph } = model.config;
+		model.limitValues().forEach((result, index) => {
+			if (!result || !this.drawable(result.value)) {
+				return;
+			}
+			const limit = limits[index];
+			const y = this.py(result.value);
+			const group = parent.createSvg("g", { cls: "mle-sim-limit" });
+			group.style.setProperty("--mle-sim-color", limit.color);
+			group.createSvg("line", { cls: "mle-sim-limit-line", attr: { x1: layout.left, x2: layout.right, y1: y, y2: y, "stroke-width": limit.lineWidth, "stroke-dasharray": DASHES[limit.lineStyle] || "none" } });
+			if (y >= layout.top - 1 && y <= layout.bottom + 1) {
+				const unit = graph.yUnit ? ` ${unitText(graph.yUnit)}` : "";
+				this.lineLabel(group, `${limitLabel(limit, index)} ${this.short(result.value)}${unit}`, y, "mle-sim-limit-text");
+			}
+		});
+	}
+
+	private short(value: number): string {
+		return formatNumber(value, this.hooks.model.withSeparator({ mode: "significant", digits: 5 })).text;
+	}
+
+	// The name of a horizontal line.
+	private lineLabel(parent: SVGElement, label: string, y: number, cls: string) {
+		const layout = this.layout as Layout;
 		// Above the line, or under it when there is no room, at the end where the curves are further off.
-		const at = y - 5 < layout.top + 8 ? y + 13 : y - 5;
+		const above = y - 5;
+		const below = y + 13;
 		const size = 12 + Array.from(label).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 11 : 6.5), 0);
-		const room = (from: number, to: number) =>
-			Math.min(1e6, ...this.curves.flatMap((curve) => curve.filter((point) => this.drawable(point.y) && this.px(point.x) >= from && this.px(point.x) <= to).map((point) => Math.abs(this.py(point.y) - at + 4))));
-		const right = room(layout.right - size, layout.right) > room(layout.left, layout.left + size);
-		svgText(parent, label, { x: right ? layout.right - 6 : layout.left + 6, y: at, "text-anchor": right ? "end" : "start", class: "mle-sim-reference-text" });
+		const places = (above < layout.top + 8 ? [below] : below > layout.bottom - 2 ? [above] : [above, below]).flatMap((at) => {
+			const room = (from: number, to: number) =>
+				Math.min(1e6, ...this.curves.flatMap((curve) => curve.filter((point) => this.drawable(point.y) && this.px(point.x) >= from && this.px(point.x) <= to).map((point) => Math.abs(this.py(point.y) - at + 4))));
+			const left = { left: layout.left, right: layout.left + size, at, end: false };
+			const right = { left: layout.right - size, right: layout.right, at, end: true };
+			return room(right.left, right.right) > room(left.left, left.right) ? [right, left] : [left, right];
+		});
+		const free = places.find((place) => !this.labels.some((other) => Math.abs(other.at - place.at) < 13 && other.left < place.right && place.left < other.right));
+		const place = free ?? places[0];
+		this.labels.push(place);
+		svgText(parent, label, { x: place.end ? layout.right - 6 : layout.left + 6, y: place.at, "text-anchor": place.end ? "end" : "start", class: cls });
 	}
 
 	// The current position only: all that changes when the horizontal axis's variable moves.
@@ -502,7 +545,7 @@ export class SimGraphView {
 	private showTooltip(position: number) {
 		const layout = this.layout as Layout;
 		const { model } = this.hooks;
-		const { graph, items, reference } = model.config;
+		const { graph, items, reference, limits } = model.config;
 		const variable = model.variable(graph.x);
 		let x = layout.x.value(position);
 		if (variable?.integer) {
@@ -517,7 +560,7 @@ export class SimGraphView {
 		hover?.empty();
 		hover?.createSvg("line", { cls: "mle-sim-crosshair", attr: { x1: at, x2: at, y1: layout.top, y2: layout.bottom } });
 		const unit = (text: string) => (text ? ` ${unitText(text)}` : "");
-		tooltip.createDiv({ cls: "mle-sim-tooltip-x", text: `${graph.xLabel} = ${formatNumber(x, { mode: "significant", digits: 5 }).text}${unit(graph.xUnit)}` });
+		tooltip.createDiv({ cls: "mle-sim-tooltip-x", text: `${graph.xLabel} = ${this.short(x)}${unit(graph.xUnit)}` });
 		values.forEach((value, index) => {
 			if (this.hidden.has(index) || !items[index].expr) {
 				return;
@@ -536,6 +579,15 @@ export class SimGraphView {
 			row.createSpan({ cls: "mle-sim-tooltip-name", text: reference.label || t("sim.reference") });
 			row.createSpan({ cls: "mle-sim-tooltip-value", text: formatNumber(model.referenceAt(x), format).text });
 		}
+		model.limitValues().forEach((result, index) => {
+			if (!result) {
+				return;
+			}
+			const row = tooltip.createDiv({ cls: "mle-sim-tooltip-row is-limit" });
+			swatch(row, { ...limits[index], type: "line" });
+			row.createSpan({ cls: "mle-sim-tooltip-name", text: limitLabel(limits[index], index) });
+			row.createSpan({ cls: "mle-sim-tooltip-value", text: result.issue ? t("sim.notCalculable") : `${formatNumber(result.value, format).text}${unit(graph.yUnit)}` });
+		});
 		tooltip.addClass("is-visible");
 		const width = tooltip.offsetWidth;
 		const left = at + 12 + width > layout.width ? at - width - 12 : at + 12;
@@ -688,7 +740,7 @@ function svgText(parent: SVGElement, text: string, attr: Record<string, string |
 	element.textContent = text;
 }
 
-function swatch(parent: HTMLElement, item: SimItem) {
+function swatch(parent: HTMLElement, item: Pick<SimItem, "type" | "lineStyle" | "color">) {
 	const mark = parent.createSpan({ cls: `mle-sim-swatch is-${item.type} is-${item.lineStyle}` });
 	mark.style.setProperty("--mle-sim-color", item.color);
 }

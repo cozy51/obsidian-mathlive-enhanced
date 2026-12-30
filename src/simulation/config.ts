@@ -52,6 +52,8 @@ export interface SimVariable {
 	integer: boolean;
 	scale: ScaleType;
 	presets: number[];
+	// Only the presets can be chosen. Never true without any.
+	presetOnly: boolean;
 	control: ControlType;
 }
 
@@ -112,6 +114,17 @@ export interface SimReference {
 	issue?: Issue;
 }
 
+// An allowed value, drawn as a horizontal line.
+export interface SimLimit {
+	label: string;
+	source: string;
+	expr: Expr | null;
+	issue?: Issue;
+	color: string;
+	lineStyle: LineStyle;
+	lineWidth: number;
+}
+
 export interface SimProblem {
 	key: MessageKey;
 	params?: Record<string, string | number>;
@@ -128,6 +141,7 @@ export interface SimConfig {
 	variables: SimVariable[];
 	items: SimItem[];
 	reference: SimReference | null;
+	limits: SimLimit[];
 	graph: SimGraph;
 	display: Record<DisplayKey, boolean>;
 	precision: { mode: "decimals" | "significant"; digits: number } | null;
@@ -229,6 +243,11 @@ export function constantValue(value: unknown): number | null {
 // Removes the tail of floating point: 0.30000000000000004 → 0.3.
 export function tidy(value: number): number {
 	return Number(value.toPrecision(14));
+}
+
+// The value closest to `value`; the first of two equally close.
+export function nearestOf(values: readonly number[], value: number, distance = (a: number, b: number) => Math.abs(a - b)): number {
+	return values.reduce((best, each) => (distance(each, value) < distance(best, value) ? each : best));
 }
 
 function niceStep(span: number): number {
@@ -354,6 +373,7 @@ class ConfigReader {
 		const graphRaw = this.section(raw, "graph") ?? {};
 		const items = this.items(raw, graphRaw, names);
 		const reference = this.reference(raw, names);
+		const limits = this.limits(raw, names);
 		if (this.yaml.raw) {
 			if (variables.length === 0) {
 				this.report("error", ["variables"], "sim.error.noVariables");
@@ -375,6 +395,7 @@ class ConfigReader {
 			variables,
 			items,
 			reference,
+			limits,
 			graph: this.graph(raw, graphRaw, variables, animation, reference),
 			display,
 			precision: digits === null ? null : { mode, digits: Math.max(mode === "significant" ? 1 : 0, within(Math.round(digits), LIMITS.precision)) },
@@ -490,6 +511,19 @@ class ConfigReader {
 		} else if (rawPresets !== undefined && rawPresets !== null) {
 			this.wrongValue([...path, "presets"], rawPresets);
 		}
+		let presetOnly = this.bool(raw, "presetOnly", path, false);
+		if (presetOnly && presets.length === 0) {
+			this.report("error", [...path, "presetOnly"], "sim.error.presetOnly", { name: key });
+			presetOnly = false;
+		}
+		let start = fit(given ?? min);
+		if (presetOnly) {
+			const nearest = nearestOf(presets, start);
+			if (given !== null && given >= min && given <= max && nearest !== start) {
+				this.report("warning", [...path, "default"], "sim.error.defaultPreset", { name: key, value: given, used: nearest });
+			}
+			start = nearest;
+		}
 		const digits = this.number(raw, "digits", path, null);
 		return {
 			key,
@@ -498,13 +532,14 @@ class ConfigReader {
 			label: this.text(raw, "label", path),
 			min,
 			max,
-			default: fit(given ?? min),
+			default: start,
 			step,
 			unit: this.text(raw, "unit", path),
 			digits: digits === null ? null : within(Math.round(digits), LIMITS.digits),
 			integer,
 			scale: usable,
 			presets,
+			presetOnly,
 			control: this.choice(raw, "control", path, CONTROL_TYPES, "both"),
 		};
 	}
@@ -540,15 +575,19 @@ class ConfigReader {
 		}
 	}
 
-	private style(raw: Raw, path: Path, slot: number): Pick<SimItem, "type" | "color" | "lineStyle" | "lineWidth"> {
-		let color = this.text(raw, "color", path);
+	private color(raw: Raw, path: Path, fallback: string): string {
+		const color = this.text(raw, "color", path);
 		if (color && !isColor(color)) {
 			this.wrongValue([...path, "color"], color);
-			color = "";
+			return fallback;
 		}
+		return color || fallback;
+	}
+
+	private style(raw: Raw, path: Path, slot: number): Pick<SimItem, "type" | "color" | "lineStyle" | "lineWidth"> {
 		return {
 			type: this.choice(raw, "type", path, SERIES_TYPES, "line"),
-			color: color || `var(--mle-sim-series-${(slot % 8) + 1})`,
+			color: this.color(raw, path, `var(--mle-sim-series-${(slot % 8) + 1})`),
 			lineStyle: this.choice(raw, "lineStyle", path, LINE_STYLES, "solid"),
 			lineWidth: within(this.number(raw, "lineWidth", path, DEFAULTS.lineWidth), LIMITS.lineWidth),
 		};
@@ -609,6 +648,39 @@ class ConfigReader {
 		}
 		const { source, expr, issue } = this.formula(given, isRaw(value) ? ["reference", "value"] : ["reference"], names);
 		return { label: this.text(section, "label", ["reference"]), source, expr, issue };
+	}
+
+	private limits(raw: Raw, names: ReadonlySet<string>): SimLimit[] {
+		const value = own(raw, "limits");
+		if (value === undefined || value === null) {
+			return [];
+		}
+		if (!Array.isArray(value)) {
+			this.report("error", ["limits"], "sim.error.limitsList");
+			return [];
+		}
+		if (value.length > LIMITS.limits) {
+			this.report("error", ["limits"], "sim.error.tooMany", { what: "limits", max: LIMITS.limits });
+		}
+		return value.slice(0, LIMITS.limits).map((each: unknown, index) => {
+			const path = ["limits", index];
+			const entry: Raw = isRaw(each) ? each : {};
+			this.known(entry, "limits", path);
+			const given = own(entry, "value");
+			if (given === undefined || given === null || given === "") {
+				this.report("error", path, "sim.error.limitValue", { n: index + 1 });
+			}
+			const { source, expr, issue } = this.formula(given, [...path, "value"], names);
+			return {
+				label: this.text(entry, "label", path),
+				source,
+				expr,
+				issue,
+				color: this.color(entry, path, "var(--mle-sim-limit)"),
+				lineStyle: this.choice(entry, "lineStyle", path, LINE_STYLES, "dashed"),
+				lineWidth: within(this.number(entry, "lineWidth", path, DEFAULTS.limitWidth), LIMITS.lineWidth),
+			};
+		});
 	}
 
 	// ---- graph and animation

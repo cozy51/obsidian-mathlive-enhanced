@@ -31,6 +31,8 @@ export const DISPLAY_KEYS = [
 	"graph",
 	"reset",
 	"animation",
+	"formulaCollapsed",
+	"thousandsSeparator",
 ] as const;
 export type DisplayKey = (typeof DISPLAY_KEYS)[number];
 
@@ -49,11 +51,15 @@ export const DISPLAY_DEFAULTS: Record<DisplayKey, boolean> = {
 	graph: true,
 	reset: true,
 	animation: true,
+	formulaCollapsed: false,
+	thousandsSeparator: false,
 };
 
 export const LIMITS = {
 	variables: 30,
 	series: 12,
+	// Lines of allowed values ("limits").
+	limits: 12,
 	points: 2000,
 	bars: 60,
 	presets: 24,
@@ -66,7 +72,7 @@ export const LIMITS = {
 	precision: [0, 15],
 } as const;
 
-export const DEFAULTS = { duration: 5000, speed: 1, height: 260, points: 300, lineWidth: 3 } as const;
+export const DEFAULTS = { duration: 5000, speed: 1, height: 260, points: 300, lineWidth: 3, limitWidth: 2 } as const;
 
 // ---------------------------------------------------------------- texts in both languages
 
@@ -106,7 +112,7 @@ for (const [key, field] of Object.entries(LINE_FIELDS)) {
 	MAIN_LINE_FIELDS[key] = { ...field, about: [`formula の線の設定。${ja}`, `for formula's line: ${en}`] };
 }
 
-export const SECTIONS = ["", "variables", "series", "reference", "graph", "display", "animation"] as const;
+export const SECTIONS = ["", "variables", "series", "reference", "limits", "graph", "display", "animation"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const SPEC: Record<Section, Record<string, Field>> = {
@@ -119,6 +125,7 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		variables: { type: "map", required: true, about: [`変数。「変数名: 設定」の形で最大 ${LIMITS.variables} 個`, `the variables, as "name: settings", at most ${LIMITS.variables}`] },
 		series: { type: "list", about: [`比較する数式の一覧。最大 ${LIMITS.series} 個`, `formulas to compare, at most ${LIMITS.series}`] },
 		reference: { type: "map", about: ["結果と比べる基準値", "a value to compare the result with"] },
+		limits: { type: "list", about: [`許容値・規格値・目標値の一覧。グラフに水平線で示す。最大 ${LIMITS.limits} 個`, `allowed, standard or target values, shown as horizontal lines in the graph, at most ${LIMITS.limits}`] },
 		graph: { type: "map", about: ["グラフの設定。graph: false で非表示", "the graph. graph: false hides it"] },
 		display: { type: "map", about: ["表示する項目と桁数", "what to show, and how many digits"] },
 		animation: { type: "map", about: ["アニメーション。書いたときだけ有効", "the animation; only there when written"] },
@@ -136,6 +143,7 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		integer: { type: "boolean", fallback: false, about: ["整数だけにする", "whole numbers only"] },
 		scale: { type: SCALE_TYPES, fallback: "linear", about: ["スライダーの目盛り。logarithmic は min が 0 より大きいときだけ", "the slider's scale; logarithmic needs min above 0"] },
 		presets: { type: "numbers", about: [`ワンタップで選べる値。例: [1, 10, 100]。min〜max の範囲内で最大 ${LIMITS.presets} 個`, `values to pick with one tap, such as [1, 10, 100]; from min to max, at most ${LIMITS.presets}`] },
+		presetOnly: { type: "boolean", fallback: false, about: ["true なら、スライダー・数値入力・アニメーションのすべてで presets の値だけを使う(step は無視)。presets が必須で、default も presets の値にする", "true: slider, number box and animation use only the values in presets (step is ignored). Needs presets, and a default that is one of them"] },
 		control: { type: CONTROL_TYPES, fallback: "both", about: ["操作方法。両方・スライダーのみ・数値入力のみ", "slider and number, slider only, or number only"] },
 	},
 	series: {
@@ -147,6 +155,13 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 	reference: {
 		value: { type: "formula", required: true, about: ["基準値。数値・定数(e, pi)・変数を使った数式", "the value: a number, a constant (e, pi) or a formula with variables"] },
 		label: { type: "text", about: ["基準値の名前", "its name"] },
+	},
+	limits: {
+		label: { type: "text", fallback: ["規格値1 など", "Limit 1 and so on"], about: ["線の名前。値とともにグラフに出る", "name of the line, shown in the graph with its value"] },
+		value: { type: "formula", required: true, about: ["値。数値、または変数を使った数式。単位は縦軸と同じ。数式は変数の現在値で計算し、横軸の変数を使っても水平線になる", "the value: a number or a formula with variables, in the unit of the vertical axis. It is worked out at the current values, so the line is level even if it uses the variable of the horizontal axis"] },
+		color: { type: "color", fallback: ["赤", "red"], about: LINE_FIELDS.color.about },
+		lineStyle: { ...LINE_FIELDS.lineStyle, fallback: "dashed" },
+		lineWidth: { ...LINE_FIELDS.lineWidth, fallback: DEFAULTS.limitWidth },
 	},
 	graph: {
 		enabled: { type: "boolean", fallback: true, about: ["グラフを表示する", "show the graph"] },
@@ -173,6 +188,8 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 	},
 	display: {
 		...(Object.fromEntries(DISPLAY_KEYS.map((key) => [key, { type: "boolean", fallback: DISPLAY_DEFAULTS[key], about: `sim.show.${key}` }])) as Record<DisplayKey, Field>),
+		formulaCollapsed: { type: "boolean", fallback: DISPLAY_DEFAULTS.formulaCollapsed, about: ["数式と代入式を最初は折りたたむ。クリックで開ける", "formula and formula with values folded at first; a click opens them"] },
+		thousandsSeparator: { type: "boolean", fallback: DISPLAY_DEFAULTS.thousandsSeparator, about: ["計算結果とグラフの数値を 14,207 のように 3 桁ごとに区切る", "separate thousands in results and in the graph, as in 14,207"] },
 		precision: { type: "integer", fallback: ["プラグインの設定", "the plugin's setting"], range: LIMITS.precision, about: ["計算結果の桁数", "digits of the results"] },
 		precisionMode: { type: PRECISION_MODES, fallback: "decimals", about: ["桁数の数え方。小数点以下・有効数字", "count decimals, or significant digits"] },
 	},

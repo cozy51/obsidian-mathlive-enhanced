@@ -23,6 +23,7 @@ import {
 } from "../simulation/config";
 import { aiContext, aiFixContext } from "../simulation/ai-context";
 import { canonicalName, formulaSyntax, isValidName, parseFormulaSource, toLatex, toText } from "../simulation/expression";
+import { SimulationModel } from "../simulation/model";
 import { pastedYaml } from "../simulation/pasted";
 import { starterSimulation } from "../simulation/templates";
 import { type RawSimulation, readRaw, updateYaml } from "../simulation/yaml";
@@ -52,6 +53,7 @@ type Raw = RawSimulation;
 
 // The curves' own colours (styles.css), for the colour well of a curve without a colour set.
 const SERIES_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+const LIMIT_COLOR = "#dc2626";
 type Key = string | number;
 
 const isRaw = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -367,6 +369,7 @@ export class SimulationEditorModal extends Modal {
 			this.textField(body, t("sim.editor.referenceValue"), ["reference", "value"], { placeholder: "e, 100, 2*pi", code: true });
 			this.textField(body, t("sim.editor.label"), ["reference", "label"]);
 		});
+		this.section("limits", (body) => this.limitsSection(body));
 		this.section("display", (body) => this.displaySection(body), false);
 		this.formEl.scrollTop = scroll;
 	}
@@ -524,11 +527,16 @@ export class SimulationEditorModal extends Modal {
 	private styleFields(parent: HTMLElement, path: Key[], slot: number) {
 		this.choice(parent, t("sim.editor.type"), [...path, "type"], SERIES_TYPES.map((type) => [type, t(`sim.type.${type}` as MessageKey)]), "line");
 		this.choice(parent, t("sim.editor.lineStyle"), [...path, "lineStyle"], LINE_STYLES.map((style) => [style, t(`sim.line.${style}` as MessageKey)]), "solid");
+		this.colorField(parent, path, SERIES_COLORS[slot % SERIES_COLORS.length]);
+	}
+
+	// `automatic`: what the colour well shows while no colour is set.
+	private colorField(parent: HTMLElement, path: Key[], automatic: string) {
 		const field = this.field(parent, t("sim.editor.color"));
 		const row = field.createDiv({ cls: "mle-sim-color" });
 		const current = this.text([...path, "color"]);
 		const well = row.createEl("input", { attr: { type: "color", "aria-label": t("sim.editor.color") } });
-		well.value = /^#[0-9a-f]{6}$/i.test(current) ? current.toLowerCase() : SERIES_COLORS[slot % SERIES_COLORS.length];
+		well.value = /^#[0-9a-f]{6}$/i.test(current) ? current.toLowerCase() : automatic;
 		const text = this.input(
 			row,
 			current,
@@ -677,11 +685,14 @@ export class SimulationEditorModal extends Modal {
 		}
 		cell(t("sim.editor.var.unit"), get("unit"), text("unit"));
 		const more = group.createEl("tr", { cls: "mle-sim-row-more" }).createEl("td", { attr: { colspan: "7" } }).createDiv({ cls: "mle-sim-row-options" });
-		const integer = more.createEl("label", { cls: "mle-sim-check" });
-		const box = integer.createEl("input", { attr: { type: "checkbox" } });
-		integer.createSpan({ text: t("sim.editor.var.integer") });
-		box.checked = asVariable(row.entry).integer === true;
-		box.addEventListener("change", () => set("integer", box.checked ? true : undefined));
+		const check = (key: "integer" | "presetOnly") => {
+			const el = more.createEl("label", { cls: "mle-sim-check" });
+			const box = el.createEl("input", { attr: { type: "checkbox", "data-setting": key } });
+			el.createSpan({ text: t(`sim.editor.var.${key}`) });
+			box.checked = asVariable(row.entry)[key] === true;
+			box.addEventListener("change", () => set(key, box.checked ? true : undefined));
+		};
+		check("integer");
 		const named = (label: string) => {
 			const el = more.createEl("label", { cls: "mle-sim-inline" });
 			el.createSpan({ text: label });
@@ -706,6 +717,7 @@ export class SimulationEditorModal extends Modal {
 			},
 			{ placeholder: "1, 2, 5, 10" }
 		).addClass("is-presets");
+		check("presetOnly");
 		const tools = more.createDiv({ cls: "mle-sim-row-tools" });
 		const move = (to: number) => {
 			this.rows.splice(to, 0, ...this.rows.splice(index, 1));
@@ -728,7 +740,7 @@ export class SimulationEditorModal extends Modal {
 			return;
 		}
 		el.empty();
-		const issues = [...config.items.map((item) => item.issue), config.reference?.issue];
+		const issues = [...config.items.map((item) => item.issue), config.reference?.issue, ...config.limits.map((limit) => limit.issue)];
 		const names = new Set(issues.flatMap((issue) => (issue?.code === "undefined" ? String(issue.params?.name ?? "").split(", ") : [])).filter(isValidName));
 		if (names.size === 0) {
 			return;
@@ -737,6 +749,41 @@ export class SimulationEditorModal extends Modal {
 		for (const name of names) {
 			const button = el.createEl("button", { cls: "mle-sim-missing-name", text: t("sim.editor.addNamed", { name }), attr: { type: "button" } });
 			button.addEventListener("click", () => this.addVariable(name));
+		}
+	}
+
+	// ---- allowed values
+
+	private limitsSection(body: HTMLElement) {
+		body.createDiv({ cls: "mle-sim-form-note", text: t("sim.editor.limitsNote") });
+		const limits = Array.isArray(this.raw.limits) ? (this.raw.limits as unknown[]) : [];
+		limits.forEach((_entry, index) => {
+			const card = body.createDiv({ cls: "mle-sim-card", attr: { "data-limit": String(index) } });
+			this.icon(card.createDiv({ cls: "mle-sim-card-tools" }), "trash-2", t("common.delete"), () => {
+				const next = limits.filter((_each, at) => at !== index);
+				this.set(["limits"], next.length > 0 ? next : undefined);
+				this.renderForm();
+			});
+			const row = card.createDiv({ cls: "mle-sim-fields" });
+			const path = ["limits", index];
+			this.textField(row, t("sim.editor.label"), [...path, "label"], { placeholder: t("sim.limitN", { n: index + 1 }) });
+			this.input(
+				this.field(row, t("sim.editor.limitValue")),
+				this.text([...path, "value"]),
+				// A number stays a number in the YAML, anything else is a formula.
+				(value) => this.set([...path, "value"], value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value.trim() || undefined),
+				{ placeholder: "150, sigma_y/S", code: true }
+			);
+			this.choice(row, t("sim.editor.lineStyle"), [...path, "lineStyle"], LINE_STYLES.map((style) => [style, t(`sim.line.${style}` as MessageKey)]), "dashed");
+			this.colorField(row, path, LIMIT_COLOR);
+		});
+		if (limits.length < LIMITS.limits) {
+			this.addButton(body, t("sim.editor.addLimit"), "mle-sim-add-limit", () => {
+				// The result as it is now, so the new line is in sight.
+				const now = new SimulationModel(parseSimulation(this.currentSource())).results()[0]?.result?.value ?? Number.NaN;
+				this.set(["limits"], [...((this.raw.limits as unknown[] | undefined) ?? []), { value: Number.isFinite(now) ? Number(now.toPrecision(3)) : 100 }]);
+				this.renderForm();
+			});
 		}
 	}
 

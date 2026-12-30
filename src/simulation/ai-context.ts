@@ -8,8 +8,9 @@ import { FORMULA_FUNCTIONS, FORMULA_OPERATORS, MAX_FORMULA_LENGTH, type Usage } 
 import { aboutText, type Bilingual, type Field, say, type Section, SECTIONS, SPEC } from "./spec";
 import { builtinSimulations } from "./templates";
 
-// Between them: a reference, a logarithmic scale and presets; units; several formulas.
-export const EXAMPLE_IDS = ["napier", "hooke", "compound"] as const;
+// Between them: a reference, a logarithmic scale and presets; units; several formulas; allowed values,
+// presets only, separated thousands and folded formulas.
+export const EXAMPLE_IDS = ["napier", "hooke", "compound", "rod"] as const;
 
 const TYPES: Record<Exclude<Field["type"], readonly string[]>, Bilingual> = {
 	text: ["文字", "text"],
@@ -29,6 +30,7 @@ const HEADINGS: Record<Section, Bilingual> = {
 	variables: ["variables: 変数ごとの設定", "variables: settings of each variable"],
 	series: ["series: 比較する数式ごとの設定", "series: settings of each formula compared"],
 	reference: ["reference: 基準値", "reference: the value to compare with"],
+	limits: ["limits: 許容値・規格値(グラフの水平線)", "limits: allowed values (horizontal lines in the graph)"],
 	graph: ["graph: グラフ", "graph"],
 	display: ["display: 表示項目と表示精度", "display: what to show, and precision"],
 	animation: ["animation: アニメーション", "animation"],
@@ -138,7 +140,7 @@ function output(): string {
 		["コードブロックの中に説明文や省略(`...`)を入れない。", "Put no explanations and no omissions (`...`) inside it."],
 		["仮定した値や式の適用条件があれば、コードブロックの外に短く書く。", "Mention assumed values and the formula's conditions briefly, outside the code block."],
 		["この仕様で実現できない要求は、存在しない項目で代用せず、できないことをコードブロックの外で伝える。", "If something can't be done within this specification, say so outside the code block instead of inventing settings."],
-		["出力の前に確認する: 数式の変数がすべて定義されている / `min` < `max` / `default` と `presets` が範囲内 / `graph.x` と `animation.variable` が定義済みの変数 / 使う項目と関数がすべて仕様にある。", "Check before answering: every variable is defined; `min` < `max`; `default` and `presets` are within the range; `graph.x` and `animation.variable` are defined variables; every setting and function is in the specification."],
+		["出力の前に確認する: 数式の変数がすべて定義されている / `min` < `max` / `default` と `presets` が範囲内 / `presetOnly: true` の変数に `presets` があり、`default` がその中の値 / `graph.x` と `animation.variable` が定義済みの変数 / 使う項目と関数がすべて仕様にある。", "Check before answering: every variable is defined; `min` < `max`; `default` and `presets` are within the range; a variable with `presetOnly: true` has `presets`, and its `default` is one of them; `graph.x` and `animation.variable` are defined variables; every setting and function is in the specification."],
 	]);
 }
 
@@ -150,8 +152,8 @@ const list = (texts: string[]) => (texts.length > 0 ? texts.map((text) => `- ${t
 
 function context({ version, request }: AiContextOptions, fix: AiFixOptions | null): string {
 	const about = say([
-		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーションに対応する。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
-		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, and animate a variable. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
+		`MathLive Enhanced ${version} は Obsidian のプラグイン。\`simulation\` コードブロックに書いた YAML から、変数をスライダー・数値入力・プリセットで動かし、計算結果とグラフの変化をその場で見るシミュレーションを作る。複数の数式の比較、基準値との差、アニメーション、許容値の水平線に対応する。許容値(\`limits\`)は線を引くだけで、OK / NG の判定や範囲の塗りつぶしはできない。計算は実数だけで、微分方程式の数値解法・行列・乱数・複数のグラフには対応しない。`,
+		`MathLive Enhanced ${version} is an Obsidian plugin. From the YAML in a \`simulation\` code block it makes a simulation: variables move with sliders, number boxes and presets, and the result and a graph follow at once. It can compare several formulas, show the difference from a reference, animate a variable, and draw allowed values as horizontal lines. Allowed values (\`limits\`) are only lines: there is no pass/fail judgement and no shaded range. It works with real numbers only: no differential equation solving, matrices, random numbers or second graph.`,
 	]);
 	const given: [Bilingual, string][] = fix
 		? [
