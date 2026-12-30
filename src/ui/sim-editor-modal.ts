@@ -522,20 +522,19 @@ export class SimulationEditorModal extends Modal {
 		return Array.isArray(value) ? (value as unknown[]) : [];
 	}
 
-	// Moves and deletes an entry of a list.
+	// Moves and deletes an entry of a list. Read when pressed: fields change the list without redrawing the form.
 	private orderTools(card: HTMLElement, key: "series" | "levels", index: number) {
-		const entries = this.list(key);
 		const tools = card.createDiv({ cls: "mle-sim-card-tools" });
 		const move = (to: number) => {
-			const next = [...entries];
+			const next = [...this.list(key)];
 			next.splice(to, 0, ...next.splice(index, 1));
 			this.set([key], next);
 			this.renderForm();
 		};
 		this.icon(tools, "chevron-up", t("common.moveUp"), () => move(index - 1), index === 0);
-		this.icon(tools, "chevron-down", t("common.moveDown"), () => move(index + 1), index === entries.length - 1);
+		this.icon(tools, "chevron-down", t("common.moveDown"), () => move(index + 1), index === this.list(key).length - 1);
 		this.icon(tools, "trash-2", t("common.delete"), () => {
-			const next = entries.filter((_each, at) => at !== index);
+			const next = this.list(key).filter((_each, at) => at !== index);
 			this.set([key], next.length > 0 ? next : undefined);
 			this.renderForm();
 		});
@@ -787,7 +786,7 @@ export class SimulationEditorModal extends Modal {
 		limits.forEach((_entry, index) => {
 			const card = body.createDiv({ cls: "mle-sim-card", attr: { "data-limit": String(index) } });
 			this.icon(card.createDiv({ cls: "mle-sim-card-tools" }), "trash-2", t("common.delete"), () => {
-				const next = limits.filter((_each, at) => at !== index);
+				const next = this.list("limits").filter((_each, at) => at !== index);
 				this.set(["limits"], next.length > 0 ? next : undefined);
 				this.renderForm();
 			});
@@ -829,7 +828,7 @@ export class SimulationEditorModal extends Modal {
 		});
 		if (levels.length < LIMITS.levels) {
 			this.addButton(body, t("sim.editor.addLevel"), "mle-sim-add-level", () => {
-				this.set(["levels"], this.withNewLevel(levels));
+				this.set(["levels"], this.withNewLevel(this.list("levels")));
 				this.renderForm();
 			});
 		}

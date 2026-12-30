@@ -982,13 +982,14 @@ test.describe("making and editing", () => {
 		await editor(page).locator(".mle-segmented button", { hasText: "フォーム" }).click();
 		await expect(cards.nth(1).locator("input").nth(1)).toHaveValue("15*k");
 		await expect(cards.nth(1).locator("select").nth(1)).toHaveValue("below");
+		await cards.nth(1).locator("input").nth(0).fill("許容上限値");
 		await cards.nth(0).locator("button[aria-label='削除']").click();
 		await expect(cards).toHaveCount(1);
 		await editor(page).locator(".mle-sim-save").click();
 		await expect(editor(page)).toHaveCount(0);
 		const saved = await noteText(page);
 		expect(saved).not.toContain("許容下限");
-		expect(saved).toContain('limits:\n  - value: 15*k\n    label: 許容上限\n    lineStyle: dotted\n    fill: below\n    color: "#D97706"');
+		expect(saved).toContain('limits:\n  - value: 15*k\n    label: 許容上限値\n    lineStyle: dotted\n    fill: below\n    color: "#D97706"');
 	});
 
 	test("names of presets and the meaning of the result in the form", async ({ page, obsidian }) => {
@@ -1011,8 +1012,16 @@ test.describe("making and editing", () => {
 		await expect(cards).toHaveCount(2);
 		await expect(cards.nth(0).locator("input[type=text]").nth(1)).toHaveValue("許容値");
 		await expect(preview.locator(".mle-sim-level")).toHaveText("範囲内");
+		// What was typed just before a button is pressed stays.
+		await cards.nth(0).locator("input[type=text]").nth(0).fill("合格");
 		await section("levels").locator(".mle-sim-add-level").click();
 		await expect(cards).toHaveCount(3);
+		await expect(cards.nth(0).locator("input[type=text]").nth(0)).toHaveValue("合格");
+		await cards.nth(0).locator("input[type=text]").nth(0).fill("適合");
+		await cards.nth(0).locator("button[aria-label='下へ移動']").click();
+		await expect(cards.nth(1).locator("input[type=text]").nth(0)).toHaveValue("適合");
+		await cards.nth(1).locator("button[aria-label='上へ移動']").click();
+		await expect(cards.nth(0).locator("input[type=text]").nth(0)).toHaveValue("適合");
 		await cards.nth(1).locator("input[type=text]").nth(0).fill("注意");
 		await cards.nth(1).locator("input[type=text]").nth(1).fill("許容値*2");
 		await expect(preview.locator(".mle-sim-problems")).toBeVisible();
