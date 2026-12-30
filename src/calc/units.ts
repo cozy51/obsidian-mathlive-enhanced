@@ -264,6 +264,7 @@ export function unitTextToLatex(text: string): string {
 		.replace(/Ω/g, "\\Omega ")
 		.replace(/[µμ]/g, "\\mu ")
 		.replace(/°/g, "{}^{\\circ}")
+		.replace(/%/g, "\\%")
 		.replace(/\s+(?=[A-Za-z])/g, "\\,");
 	latex = latex.replace(/\\cdot\s+/g, "\\cdot ");
 	return `\\mathrm{${latex}}`;

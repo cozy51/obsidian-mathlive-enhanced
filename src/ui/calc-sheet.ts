@@ -284,7 +284,7 @@ export class CalcSheet {
 	private renderResults(parent: HTMLElement, result: UnitResult, view: CalcSheetView) {
 		const format = this.hooks.format();
 		const visible = result.statements.filter(
-			(statement) => !(view.display === "full" && statement.statement.kind === "define" && statement.issue === undefined && statement.statement.rhs.length === 1 && isLiteral(statement.statement.rhs[0]) && statement.warnings.length === 0)
+			(statement) => !(view.display === "full" && statement.statement.kind === "define" && statement.issue === undefined && statement.statement.rhs.length === 1 && isLiteral(statement.statement.rhs[0]) && statement.warnings.length === 0 && !statement.unitAdded)
 		);
 		if (visible.length === 0) {
 			this.renderFormula(parent, view.latex);
@@ -298,7 +298,8 @@ export class CalcSheet {
 			if (statement.statement.kind === "invalid") {
 				this.math(line, sheetLatex(statement.statement.source));
 			} else if (literal && statement.value !== undefined) {
-				this.math(line, statementLatex(statement.statement));
+				// "y = 2" with a unit given for y: "y = 2 mm".
+				this.math(line, statement.unitAdded ? `${statementLatex(statement.statement)}\\ ${unitTextToLatex(statement.unit)}` : statementLatex(statement.statement));
 			} else {
 				this.math(line, `${statementLatex(statement.statement)}=`);
 				if (statement.value !== undefined) {

@@ -212,3 +212,38 @@ describe("templates", () => {
 		});
 	}
 });
+
+describe("a unit given to a result calculated from plain numbers", () => {
+	const calc = (...formulas: [string, string][]) => {
+		const out = evaluateNote(formulas.map(([latex, block]) => ({ latex, data: parseCalcBlock(block) })));
+		return out.map(({ statements: [statement] }) => {
+			if (statement.value === undefined) {
+				return `!${statement.issue?.code}`;
+			}
+			const formatted = formatQuantity(statement.value, statement.unit);
+			return `${quantityText(formatted)}${formatted.unitProblem ? ` (${formatted.unitProblem})` : ""}`;
+		});
+	};
+
+	it("is shown with the result", () => {
+		expect(calc(["x^2+x+4", "x = 2\n#1 [mm]"])).toEqual(["10 mm"]);
+		expect(calc(["y=x+4", "x = 2\ny [N]"])).toEqual(["6 N"]);
+		expect(calc(["x^2+x+4", "x = 2"])).toEqual(["10"]);
+	});
+
+	it("goes with the value to the formulas below", () => {
+		expect(calc(["y=2", "y [mm]"], ["A=y\\,b", "b = 3 [mm]"])).toEqual(["2 mm", "6 mm^2"]);
+	});
+
+	it("never hides a unit that doesn't fit, or units that cancel out", () => {
+		expect(calc(["A=b\\,h", "b = 2 [mm]\nh = 3 [mm]\nA [N]"])).toEqual(["6 mm^2 (mismatch)"]);
+		expect(calc(["e=\\frac{a}{b}", "a = 2 [mm]\nb = 4 [mm]\ne [mm]"])).toEqual(["0.5 (mismatch)"]);
+		expect(calc(["r=\\frac{6\\,\\mathrm{mm}}{3\\,\\mathrm{mm}}", "r [mm]"])).toEqual(["2 (mismatch)"]);
+		expect(calc(["x^2+x+4", "x = 2 [mm]\n#1 [mm]"])).toEqual(["!unitMismatch"]);
+	});
+
+	it("keeps percentages and angles as conversions", () => {
+		expect(calc(["y=x", "x = 0.5\ny [%]"])).toEqual(["50 %"]);
+		expect(calc(["y=x", "x = 1\ny [deg]"])).toEqual(["57.3 deg"]);
+	});
+});

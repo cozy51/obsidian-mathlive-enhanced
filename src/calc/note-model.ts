@@ -15,8 +15,8 @@
 import { type CalcData, CALC_BLOCK_LANGUAGE, type CalcVariable, parseCalcBlock, parseValue } from "./calc-block";
 import { describeDimension, evaluate } from "./evaluate";
 import { CalcError, type Expr, type Issue, parseFormula, type Statement, variableLatex, variablesOf } from "./latex-parser";
-import { math, type Quantity } from "./mathjs";
-import { convertTo, siValue, sameDimensions, parseUnit, UnitError } from "./units";
+import { isUnit, math, type Quantity } from "./mathjs";
+import { convertTo, isDimensionless, siValue, sameDimensions, parseUnit, UnitError } from "./units";
 import { collectMathSpans, type MathSpan } from "../latex/math-ranges";
 
 // ---------------------------------------------------------------- finding calculations in a note
@@ -158,6 +158,8 @@ export interface StatementResult {
 	unit: string;
 	// The unit is only a template's suggestion: shown when it gives a readable number.
 	unitFromHint?: boolean;
+	// The value is a plain number that was given its unit by the user's result unit.
+	unitAdded?: boolean;
 }
 
 export interface UnitResult {
@@ -185,6 +187,7 @@ interface Outcome {
 	cycle?: number[];
 	// Index of the right-hand side used, for a chain a = … = ….
 	used?: number;
+	unitAdded?: boolean;
 }
 
 const POSITION_STEP = 1_000_000;
@@ -328,6 +331,29 @@ export function evaluateNote(inputs: CalcInput[], options: EvaluateOptions = {})
 		return number;
 	};
 
+	// The unit a user gave a result calculated from plain numbers only ("x = 2", result in mm): the
+	// number is taken to be in that unit. Null when it doesn't apply: a value that already has a
+	// unit is converted instead, and one whose units cancelled out (mm/mm) stays a plain number.
+	const addedUnit = (expr: Expr, value: Quantity, unit: number, name: string, at: number, self: number | null): Quantity | null => {
+		const text = inputs[unit].data.variables.find((each) => each.name === name)?.unit.trim();
+		if (!text || typeof value !== "number" || hints[unit].numeric || hasUnit(expr)) {
+			return null;
+		}
+		for (const used of variablesOf(expr)) {
+			const found = resolve(used, at, self);
+			if (found && isUnit(outcomeOf(found.definition).value ?? 0)) {
+				return null;
+			}
+		}
+		try {
+			const parsedUnit = parseUnit(text);
+			return parsedUnit !== null && isUnit(parsedUnit) && !isDimensionless(parsedUnit) ? parsedUnit : null;
+		} catch {
+			// Not a unit: reported where the result is shown.
+			return null;
+		}
+	};
+
 	const outcomeOf = (definition: Definition): Outcome => {
 		const known = outcomes.get(definition.id);
 		if (known) {
@@ -389,7 +415,9 @@ export function evaluateNote(inputs: CalcInput[], options: EvaluateOptions = {})
 				if (!result) {
 					const templateUnit = hints[definition.unit].numeric ? hints[definition.unit].get(definition.name)?.unit : undefined;
 					const parsedUnit = templateUnit && typeof value === "number" ? parseUnit(templateUnit) : null;
-					result = { value: parsedUnit === null || typeof value !== "number" ? value : multiplyUnit(value, parsedUnit), used: index };
+					const added = addedUnit(expr, value, definition.unit, definition.name, at, definition.id);
+					const factor = parsedUnit ?? added;
+					result = { value: factor === null || typeof value !== "number" ? value : multiplyUnit(value, factor), used: index, unitAdded: added !== null };
 				}
 			} catch (error) {
 				if (error instanceof CycleError) {
@@ -433,6 +461,7 @@ export function evaluateNote(inputs: CalcInput[], options: EvaluateOptions = {})
 					issue: outcome.issue,
 					warnings: definitionWarnings.get(definition.id) ?? [],
 					unit: saved?.unit.trim() || hints[unit].get(statement.name)?.unit || "",
+					unitAdded: outcome.unitAdded,
 					unitFromHint: !saved?.unit.trim() && !hints[unit].numeric && Boolean(hints[unit].get(statement.name)?.unit),
 				});
 				return;
@@ -444,12 +473,17 @@ export function evaluateNote(inputs: CalcInput[], options: EvaluateOptions = {})
 				const saved = input.data.variables.find((each) => each.name === key);
 				let value: Quantity | undefined;
 				let issue: Issue | undefined;
+				let added: Quantity | null = null;
 				try {
 					value = calculate(statement.expr, unit, position(unit, index), null, warnings);
+					added = addedUnit(statement.expr, value, unit, key, position(unit, index), null);
+					if (added !== null && typeof value === "number") {
+						value = multiplyUnit(value, added);
+					}
 				} catch (error) {
 					issue = error instanceof CycleError ? error.issue : issueOf(error);
 				}
-				statements.push({ statement, key, latex: statement.source, value, issue, warnings, unit: saved?.unit.trim() ?? "" });
+				statements.push({ statement, key, latex: statement.source, value, issue, warnings, unit: saved?.unit.trim() ?? "", unitAdded: added !== null });
 				return;
 			}
 			statements.push({ statement, key: "", latex: statement.source, issue: statement.issue, warnings: [], unit: "" });
@@ -549,6 +583,22 @@ function issueOf(error: unknown): Issue {
 	}
 	const message = error instanceof Error ? error.message : String(error);
 	return { code: "syntax", params: { detail: message } };
+}
+
+// Whether an expression has a unit written in it ("30\,\mathrm{mm}").
+function hasUnit(expr: Expr): boolean {
+	switch (expr.type) {
+		case "unit":
+			return true;
+		case "neg":
+			return hasUnit(expr.arg);
+		case "bin":
+			return hasUnit(expr.left) || hasUnit(expr.right);
+		case "call":
+			return expr.args.some(hasUnit);
+		default:
+			return false;
+	}
 }
 
 function multiplyUnit(value: number, unit: Quantity): Quantity {

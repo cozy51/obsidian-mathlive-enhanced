@@ -239,4 +239,19 @@ test.describe("what is calculated is what is shown", () => {
 		const view = page.locator(".markdown-reading-view");
 		await expect(view.locator(".mle-calc-result-value")).toContainText("61253");
 	});
+
+	test("units given to plain numbers are shown: values, results and definitions", async ({ page, obsidian }) => {
+		const formula = (latex, block) => ["$$", latex, "$$", "", "```mle-calc", block, "@display: full", "```", ""].join("\n");
+		await resetApp(page, obsidian.defaults, [formula("x^2+x+4", "x = 2\n#1 [mm]"), formula("y=2", "y [mm]"), formula("A=y\\,b", "b = 3 [mm]"), formula("w=k", "k = 50 [%]\nw [%]")].join("\n"));
+		await setMode(page, "preview");
+		const view = page.locator(".markdown-reading-view");
+		await expect(line(view, "#1")).toHaveAttribute("data-value", "10 mm");
+		await expect(line(view, "#1").locator(".mle-calc-result-value")).toContainText("mm");
+		await expect(line(view, "y")).toContainText("mm");
+		await expect(noteValue(view, "b")).toContainText("mm");
+		await expect(line(view, "A")).toHaveAttribute("data-value", "6 mm^2");
+		await expect(noteValue(view, "k")).toContainText("%");
+		await expect(line(view, "w")).toContainText("%");
+		await expect(view.locator(".mle-calc-flag")).toHaveCount(0);
+	});
 });
