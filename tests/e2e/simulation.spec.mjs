@@ -542,9 +542,12 @@ test("simulations look right in both themes, wide and narrow", async ({ page, ob
 	await page.locator(".mle-sim-templates-modal .mle-template-row[data-id='damped']").click();
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: path.join(SHOTS, "light-simulation-templates.png") });
-	// Long formulas scroll by themselves, not the whole preview.
+	// Long formulas scroll by themselves, not the whole preview: narrow enough for any font.
+	await page.locator(".mle-sim-templates-modal .mle-template-detail").evaluate((el) => el.setCssStyles({ width: "340px", flex: "none" }));
+	await page.waitForTimeout(300);
 	const wide = await page.locator(".mle-sim-templates-modal").evaluate((el) =>
 		[...el.querySelectorAll("*")].filter((each) => /auto|scroll/.test(getComputedStyle(each).overflowX) && each.scrollWidth > each.clientWidth + 1).map((each) => each.className)
 	);
-	expect(wide).toEqual([expect.stringContaining("mle-sim-substitution")]);
+	expect(wide.length).toBeGreaterThan(0);
+	expect(wide.filter((name) => !name.includes("mle-static-math"))).toEqual([]);
 });

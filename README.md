@@ -34,7 +34,9 @@ Obsidian で、Word の数式エディタのように**見たまま数式を作�
 
 詳しくは [インストールガイド](docs/install.md) を参照してください。
 
-`main` ブランチの直下に、ビルド済みの `main.js`・`manifest.json`・`styles.css` を常に最新の状態で置いています(ビルド不要。GitHub Releases は使いません)。
+`main` ブランチの直下に、ビルド済みの `main.js`・`manifest.json`・`styles.css` を常に最新の状態で置いています(ビルド不要)。同じ 3 ファイルを GitHub Releases にも自動で公開しており、**[BRAT](https://github.com/TfTHacker/obsidian42-brat) で自動更新**できます(「Add beta plugin」で `cozy51/obsidian-mathlive-enhanced` を追加。[手順](docs/install.md#brat-で自動更新する))。
+
+手動でインストールする場合:
 
 1. [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js)・[manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json)・[styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) をダウンロードします(**Code → Download ZIP** で展開したフォルダ直下の 3 ファイルでも同じです)。
 2. 保管庫の `.obsidian/plugins/mathlive-enhanced/` フォルダを作り、3 つのファイルを入れます。

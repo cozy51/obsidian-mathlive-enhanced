@@ -138,8 +138,10 @@ tests/
 
 ## 版の更新と配布
 
-GitHub Releases は使いません(リポジトリ直下の 3 ファイルとの二重管理を避けるため)。配布物は `main` ブランチ直下の `main.js`・`manifest.json`・`styles.css` だけです。
+配布物は `main` ブランチ直下の `main.js`・`manifest.json`・`styles.css` です。BRAT は GitHub Releases からしか更新しないため、同じ 3 ファイルを `.github/workflows/update-build.yml` が自動で Release にします。**Release やタグを手で作る必要はありません。**
 
 1. `manifest.json` の `version` と `versions.json` を更新します(`npm version <版>` で自動更新)。
-2. `CHANGELOG.md` を更新します。
-3. `main` にマージすると、直下の 3 ファイルがそのまま最新版になります。
+2. `CHANGELOG.md` に `## [版] - 日付` の節を書きます(Release の説明になります)。`node scripts/release-notes.mjs` で確認できます。
+3. `main` にマージすると、直下の 3 ファイルが最新版になり、その版の Release がなければ作られます。
+
+版を上げずにマージした変更は Release になりません(BRAT には届きません)。利用者に届けたい変更では、必ず版を上げてください。`1.3.0-beta.1` のような版はプレリリースになります。

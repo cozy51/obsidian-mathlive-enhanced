@@ -29,7 +29,9 @@ Formulas are saved as standard `$...$` / `$$...$$` LaTeX in your notes, so they 
 
 See the [installation guide](docs/install.md) (Japanese).
 
-The root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css` (no build needed; GitHub Releases are not used).
+The root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css` (no build needed). The same files are published automatically as GitHub Releases, so [BRAT](https://github.com/TfTHacker/obsidian42-brat) can install and **update** the plugin: choose **Add beta plugin** and enter `cozy51/obsidian-mathlive-enhanced`.
+
+To install by hand:
 
 1. Download [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js), [manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json) and [styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) (or use **Code → Download ZIP** and take those three files from the root of the extracted folder).
 2. Put them in `.obsidian/plugins/mathlive-enhanced/` in your vault.
