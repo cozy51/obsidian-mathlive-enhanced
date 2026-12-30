@@ -11,6 +11,8 @@
 
 import { CalcError, type CompareOp, type Expr, type FunctionName, GREEK, type Issue, nameToLatex, parseExpression, tokenize } from "../calc/latex-parser";
 import { UnitError } from "../calc/units";
+import { MAX_TERMS } from "./compile";
+import type { Bilingual } from "./spec";
 
 export const MAX_FORMULA_LENGTH = 2000;
 const MAX_DEPTH = 120;
@@ -62,39 +64,68 @@ export function nameLatex(name: string): string {
 
 // ---------------------------------------------------------------- reading
 
-const TEXT_FUNCTIONS: Record<string, { fn: FunctionName; args: [number, number] }> = {
-	sin: { fn: "sin", args: [1, 1] },
-	cos: { fn: "cos", args: [1, 1] },
-	tan: { fn: "tan", args: [1, 1] },
-	asin: { fn: "asin", args: [1, 1] },
-	acos: { fn: "acos", args: [1, 1] },
-	atan: { fn: "atan", args: [1, 1] },
-	arcsin: { fn: "asin", args: [1, 1] },
-	arccos: { fn: "acos", args: [1, 1] },
-	arctan: { fn: "atan", args: [1, 1] },
-	atan2: { fn: "atan2", args: [2, 2] },
-	sinh: { fn: "sinh", args: [1, 1] },
-	cosh: { fn: "cosh", args: [1, 1] },
-	tanh: { fn: "tanh", args: [1, 1] },
-	exp: { fn: "exp", args: [1, 1] },
-	ln: { fn: "ln", args: [1, 1] },
-	log: { fn: "log10", args: [1, 2] },
-	log10: { fn: "log10", args: [1, 1] },
-	log2: { fn: "log2", args: [1, 1] },
-	sqrt: { fn: "sqrt", args: [1, 1] },
-	cbrt: { fn: "cbrt", args: [1, 1] },
-	root: { fn: "root", args: [2, 2] },
-	abs: { fn: "abs", args: [1, 1] },
-	floor: { fn: "floor", args: [1, 1] },
-	ceil: { fn: "ceil", args: [1, 1] },
-	round: { fn: "round", args: [1, 1] },
-	sign: { fn: "sign", args: [1, 1] },
-	mod: { fn: "mod", args: [2, 2] },
-	factorial: { fn: "factorial", args: [1, 1] },
-	min: { fn: "min", args: [1, 50] },
-	max: { fn: "max", args: [1, 50] },
+// How something is written, and what it does: for the text for an AI and docs/simulation-yaml.md.
+export interface Usage {
+	usage: string;
+	about: Bilingual;
+}
+
+// `help` is null only for a second spelling of a function above it.
+const TEXT_FUNCTIONS: Record<string, { fn: FunctionName; args: [number, number]; help: Usage | null }> = {
+	sin: { fn: "sin", args: [1, 1], help: { usage: "sin(x)", about: ["正弦(角度はラジアン)", "sine (radians)"] } },
+	cos: { fn: "cos", args: [1, 1], help: { usage: "cos(x)", about: ["余弦(ラジアン)", "cosine (radians)"] } },
+	tan: { fn: "tan", args: [1, 1], help: { usage: "tan(x)", about: ["正接(ラジアン)", "tangent (radians)"] } },
+	asin: { fn: "asin", args: [1, 1], help: { usage: "asin(x)", about: ["逆正弦。結果はラジアン", "inverse sine, in radians"] } },
+	acos: { fn: "acos", args: [1, 1], help: { usage: "acos(x)", about: ["逆余弦。結果はラジアン", "inverse cosine, in radians"] } },
+	atan: { fn: "atan", args: [1, 1], help: { usage: "atan(x)", about: ["逆正接。結果はラジアン", "inverse tangent, in radians"] } },
+	arcsin: { fn: "asin", args: [1, 1], help: null },
+	arccos: { fn: "acos", args: [1, 1], help: null },
+	arctan: { fn: "atan", args: [1, 1], help: null },
+	atan2: { fn: "atan2", args: [2, 2], help: { usage: "atan2(y, x)", about: ["点 (x, y) の角度(ラジアン)", "angle of the point (x, y), in radians"] } },
+	sinh: { fn: "sinh", args: [1, 1], help: { usage: "sinh(x)", about: ["双曲線正弦", "hyperbolic sine"] } },
+	cosh: { fn: "cosh", args: [1, 1], help: { usage: "cosh(x)", about: ["双曲線余弦", "hyperbolic cosine"] } },
+	tanh: { fn: "tanh", args: [1, 1], help: { usage: "tanh(x)", about: ["双曲線正接", "hyperbolic tangent"] } },
+	exp: { fn: "exp", args: [1, 1], help: { usage: "exp(x)", about: ["e の x 乗", "e to the power x"] } },
+	ln: { fn: "ln", args: [1, 1], help: { usage: "ln(x)", about: ["自然対数(x > 0)", "natural logarithm (x > 0)"] } },
+	log: { fn: "log10", args: [1, 2], help: { usage: "log(x), log(x, a)", about: ["常用対数、a を底とする対数(x > 0)。自然対数ではない", "logarithm to base 10, or to base a (x > 0). Not the natural one"] } },
+	log10: { fn: "log10", args: [1, 1], help: null },
+	log2: { fn: "log2", args: [1, 1], help: { usage: "log2(x)", about: ["2 を底とする対数(x > 0)", "logarithm to base 2 (x > 0)"] } },
+	sqrt: { fn: "sqrt", args: [1, 1], help: { usage: "sqrt(x)", about: ["平方根(x ≧ 0)", "square root (x ≥ 0)"] } },
+	cbrt: { fn: "cbrt", args: [1, 1], help: { usage: "cbrt(x)", about: ["立方根", "cube root"] } },
+	root: { fn: "root", args: [2, 2], help: { usage: "root(x, n)", about: ["n 乗根", "n-th root"] } },
+	abs: { fn: "abs", args: [1, 1], help: { usage: "abs(x)", about: ["絶対値", "absolute value"] } },
+	floor: { fn: "floor", args: [1, 1], help: { usage: "floor(x)", about: ["切り捨て", "round down"] } },
+	ceil: { fn: "ceil", args: [1, 1], help: { usage: "ceil(x)", about: ["切り上げ", "round up"] } },
+	round: { fn: "round", args: [1, 1], help: { usage: "round(x)", about: ["四捨五入", "round to the nearest"] } },
+	sign: { fn: "sign", args: [1, 1], help: { usage: "sign(x)", about: ["符号(-1, 0, 1)", "sign (-1, 0, 1)"] } },
+	mod: { fn: "mod", args: [2, 2], help: { usage: "mod(a, b)", about: ["a を b で割った余り", "remainder of a / b"] } },
+	factorial: { fn: "factorial", args: [1, 1], help: { usage: "factorial(n)", about: ["階乗。n! とも書ける", "factorial, also n!"] } },
+	min: { fn: "min", args: [1, 50], help: { usage: "min(a, b, c)", about: ["最小値", "smallest"] } },
+	max: { fn: "max", args: [1, 50], help: { usage: "max(a, b, c)", about: ["最大値", "largest"] } },
 };
-const KEYWORDS = new Set(["if", "and", "or", "not", "sum", "integral", "diff"]);
+const KEYWORD_HELP: Record<string, Usage> = {
+	if: { usage: "if(x < a, b, c)", about: ["条件が成り立てば b、そうでなければ c", "b when the condition holds, else c"] },
+	and: { usage: "if(x > 0 and x < a, b, c)", about: ["かつ", "both conditions"] },
+	or: { usage: "if(x < 0 or x > a, b, c)", about: ["または", "either condition"] },
+	not: { usage: "if(not x > a, b, c)", about: ["否定", "the opposite"] },
+	sum: { usage: "sum(1/k, k, 1, n)", about: [`総和。式, 動かす文字, 始まり, 終わり。最大 ${MAX_TERMS} 項`, `sum: formula, index, from, to. At most ${MAX_TERMS} terms`] },
+	integral: { usage: "integral(t^2, t, a, b)", about: ["数値積分。式, 積分変数, 下端, 上端", "numeric integral: formula, variable, from, to"] },
+	diff: { usage: "diff(x^2, x)", about: ["その点での微分係数。式, 変数", "derivative at the current value: formula, variable"] },
+};
+const KEYWORDS = new Set(Object.keys(KEYWORD_HELP));
+
+export const FORMULA_FUNCTIONS: readonly Usage[] = [...Object.values(TEXT_FUNCTIONS).flatMap(({ help }) => help ?? []), ...Object.values(KEYWORD_HELP)];
+
+export const FORMULA_OPERATORS: readonly Usage[] = [
+	{ usage: "a + b - c", about: ["足し算・引き算", "add, subtract"] },
+	{ usage: "a * b / c", about: ["掛け算・割り算。左から順に計算", "multiply, divide, from left to right"] },
+	{ usage: "x^2", about: ["累乗。-x^2 は -(x^2)", "power. -x^2 is -(x^2)"] },
+	{ usage: "2(x + 1)", about: ["掛け算の省略。1/2x は 1/(2x) になるので、* を省略しない方が確実", "multiplication without a sign. 1/2x is 1/(2x), so writing * is safer"] },
+	{ usage: "n!", about: ["階乗", "factorial"] },
+	{ usage: "x < a", about: ["比較。< <= > >= == != が使える。条件の中で使う", "comparison: < <= > >= == !=, for conditions"] },
+	{ usage: "pi", about: ["円周率", "the constant pi"] },
+	{ usage: "e", about: ["ネイピア数。同じ名前の変数を定義すると変数になる", "Euler's number, unless a variable has that name"] },
+];
 
 type Tok = { t: "num"; v: string } | { t: "name"; v: string } | { t: "op"; v: string } | { t: "end"; v: "" };
 

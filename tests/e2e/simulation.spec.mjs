@@ -302,6 +302,78 @@ test.describe("in the note", () => {
 		expect(files.csv.text.split("\r\n").length).toBeGreaterThan(200);
 	});
 
+	test("the point is dragged on the graph, and presets glide", async ({ page, obsidian }) => {
+		const note = only("formula: x^2\nunit: mm^2\nvariables:\n  x: {min: 0, max: 10, default: 2, step: 0.5, presets: [4]}");
+		await openNote(page, obsidian, note);
+		const sim = sims(page).first();
+		await expect(result(sim)).toHaveText("4 mm²");
+		const svg = sim.locator(".mle-sim-svg");
+		await svg.scrollIntoViewIfNeeded();
+		const marker = sim.locator(".mle-sim-marker");
+		const centre = async () => {
+			const box = await marker.boundingBox();
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		const from = await centre();
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x + 60, from.y, { steps: 4 });
+		await expect(svg).toHaveClass(/is-moving/);
+		await page.mouse.move(from.x + 5000, from.y, { steps: 4 });
+		// Beyond the edge is the edge; slider, number and result follow.
+		await expect(result(sim)).toHaveText("100 mm²");
+		await page.mouse.move(from.x + 60, from.y, { steps: 4 });
+		await page.mouse.up();
+		await expect(svg).not.toHaveClass(/is-moving/);
+		const value = Number(await input(sim, "x").inputValue());
+		expect(value).toBeGreaterThan(2);
+		expect(value).toBeLessThan(10);
+		expect((value * 2) % 1).toBe(0);
+		await page.mouse.move(from.x + 120, from.y);
+		await expect(input(sim, "x")).toHaveValue(String(value));
+		// Zoomed in, a drag away from the point moves the picture instead.
+		await sim.locator(".mle-sim-tool[aria-label='拡大']").click();
+		const box = await svg.boundingBox();
+		await page.mouse.move(box.x + box.width - 40, box.y + 60);
+		await page.mouse.down();
+		await page.mouse.move(box.x + box.width - 90, box.y + 60, { steps: 3 });
+		await page.mouse.up();
+		await expect(input(sim, "x")).toHaveValue(String(value));
+		// A preset passes through values on its way, and ends exactly on its own.
+		await sim.evaluate((el) => {
+			const cell = el.querySelector(".mle-sim-result-value");
+			window.seen = new Set();
+			new MutationObserver(() => window.seen.add(cell.textContent)).observe(cell, { childList: true, characterData: true, subtree: true });
+		});
+		await sim.locator(".mle-sim-reset").click();
+		await expect(result(sim)).toHaveText("4 mm²");
+		await sim.locator(".mle-sim-preset").click();
+		await expect(result(sim)).toHaveText("16 mm²");
+		expect(await page.evaluate(() => window.seen.size)).toBeGreaterThan(3);
+		// A slider moved during the glide has the last word.
+		await sim.locator(".mle-sim-reset").click();
+		await slide(slider(sim, "x"), 1);
+		await page.waitForTimeout(400);
+		await expect(input(sim, "x")).toHaveValue("10");
+		expect(await noteText(page)).toBe(note);
+	});
+
+	test("playing right after a preset starts from the preset, not from halfway to it", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only("formula: x\nvariables:\n  x: {min: 0, max: 10, default: 2, presets: [10]}\nanimation: {duration: 60000, loop: false}"));
+		const sim = sims(page).first();
+		await expect(input(sim, "x")).toHaveValue("2");
+		await sim.evaluate((el) => {
+			el.querySelector(".mle-sim-preset").click();
+			el.querySelector(".mle-sim-play").click();
+		});
+		await page.waitForTimeout(500);
+		// The preset is the end of the range, so it plays from the beginning.
+		await expect(sim.locator(".mle-sim-play")).toHaveClass(/is-playing/);
+		expect(Number(await input(sim, "x").inputValue())).toBeLessThan(1);
+		await sim.locator(".mle-sim-stop").click();
+		await expect(input(sim, "x")).toHaveValue("10");
+	});
+
 	test("only “save current values” writes to the note", async ({ page, obsidian }) => {
 		const text = `前\n\n${block(COMPOUND)}\n後\n`;
 		await openNote(page, obsidian, text);
@@ -550,4 +622,102 @@ test("simulations look right in both themes, wide and narrow", async ({ page, ob
 	);
 	expect(wide.length).toBeGreaterThan(0);
 	expect(wide.filter((name) => !name.includes("mle-static-math"))).toEqual([]);
+});
+
+test.describe("working with an AI", () => {
+	const HOOKE = "title: フックの法則\nformula: F = k*x\nunit: N\nvariables:\n  k: {label: ばね定数, min: 1, max: 50, default: 12}\n  x: {label: 伸び, min: 0, max: 30, default: 10}\ngraph:\n  x: x";
+	const answer = (yaml) => `作成しました。\n\n\`\`\`yaml\n${yaml}\n\`\`\`\n\n仮定: 弾性範囲内です。`;
+	const clipboard = (page, text) => page.evaluate((text) => (text === undefined ? window.require("electron").clipboard.readText() : (window.require("electron").clipboard.writeText(text), "")), text);
+	const area = (page) => editor(page).locator("textarea.mle-sim-yaml");
+	const tab = (page, name) => editor(page).locator(".mle-segmented button", { hasText: name }).click();
+	const press = (page, name) => editor(page).locator(`.mle-sim-ai-${name}`).click();
+	const notice = (page, text) => expect(page.locator(".notice", { hasText: text }).last()).toBeVisible();
+	const value = (page) => editor(page).locator(".mle-sim-preview .mle-sim-result-row.is-main .mle-sim-result-value");
+	const confirm = (page) => page.locator(".modal.mle-confirm-modal");
+
+	async function openYaml(page, obsidian, command, text) {
+		await openNote(page, obsidian, text);
+		if (command === "new-simulation") {
+			await placeCursor(page, "行", 1);
+		}
+		await runCommand(page, command);
+		await expect(editor(page)).toBeVisible();
+		await tab(page, "YAML");
+		await expect(area(page)).toBeVisible();
+	}
+
+	test("the context is copied, and an answer becomes a simulation in the note", async ({ page, obsidian }) => {
+		await openYaml(page, obsidian, "new-simulation", "行\n");
+		await expect(editor(page).locator(".mle-sim-ai-button")).toHaveText(["AI用コンテキストをコピー", "AI修正用コンテキストをコピー", "YAMLを貼り付け"]);
+		await press(page, "copy");
+		await notice(page, "AI用コンテキストをコピーしました");
+		const version = await page.evaluate((id) => window.app.plugins.manifests[id].version, PLUGIN_ID);
+		const context = await clipboard(page);
+		expect(context).toContain(`MathLive Enhanced ${version}`);
+		expect(context).toContain("ユーザーの要求(作りたい内容)");
+		// Pasting the context itself changes nothing.
+		const before = await area(page).inputValue();
+		await press(page, "paste");
+		await notice(page, "複数の YAML があります");
+		expect(await area(page).inputValue()).toBe(before);
+
+		// The untouched starting example is replaced without a question.
+		await clipboard(page, answer(HOOKE));
+		await press(page, "paste");
+		await notice(page, "YAML を貼り付けました");
+		await expect(area(page)).toHaveValue(HOOKE);
+		await expect(value(page)).toHaveText("120 N");
+		// The form has it too, and changes made there go back into the YAML.
+		await tab(page, "フォーム");
+		const row = editor(page).locator(".mle-sim-section[data-section='variables'] tbody[data-variable='k'] tr").first();
+		await expect(row.locator("input").nth(1)).toHaveValue("ばね定数");
+		await row.locator("input").nth(4).fill("5");
+		await expect(value(page)).toHaveText("50 N");
+		await tab(page, "YAML");
+		await expect(area(page)).toHaveValue(HOOKE.replace("default: 12", "default: 5"));
+		await page.waitForTimeout(500);
+		await editor(page).screenshot({ path: path.join(SHOTS, "light-simulation-ai.png") });
+		await editor(page).locator(".mle-sim-save").click();
+		await expect(editor(page)).toHaveCount(0);
+		expect(await noteText(page)).toContain(`\`\`\`simulation\n${HOOKE.replace("default: 12", "default: 5")}\n\`\`\``);
+	});
+
+	test("replacing asks first, and mistakes are shown and handed on", async ({ page, obsidian }) => {
+		const text = `秘密のメモ\n\n${block(NAPIER)}`;
+		await openYaml(page, obsidian, "edit-simulation", text);
+		const bad = HOOKE.replace("k*x", "k*z").replace("graph:", "graph3d: true\ngraph:");
+		await clipboard(page, answer(bad));
+		await press(page, "paste");
+		await expect(confirm(page)).toContainText("1 件の誤りがあります");
+		await confirm(page).locator("button", { hasText: "キャンセル" }).click();
+		await expect(area(page)).toHaveValue(NAPIER);
+		await press(page, "paste");
+		await confirm(page).locator("button", { hasText: "置き換える" }).click();
+		await expect(area(page)).toHaveValue(bad);
+		await notice(page, "1 件の誤りがあります");
+		await expect(editor(page).locator(".mle-sim-preview .mle-sim-problems")).toContainText("2 行目: 数式で使われている変数が定義されていません: z");
+		await expect(editor(page).locator(".mle-sim-editor-unknown")).toContainText("graph3d");
+
+		await press(page, "fix");
+		await notice(page, "AI修正用コンテキストをコピーしました");
+		const context = await clipboard(page);
+		expect(context).toContain(bad);
+		expect(context).toContain("- 2 行目: 数式で使われている変数が定義されていません: z");
+		expect(context).toContain("graph3d");
+		expect(context).not.toContain("秘密のメモ");
+
+		// The corrected answer, pasted into the box by hand.
+		await clipboard(page, answer(HOOKE));
+		await area(page).focus();
+		await page.keyboard.press("ControlOrMeta+a");
+		await page.keyboard.press("ControlOrMeta+v");
+		await expect(area(page)).toHaveValue(HOOKE);
+		await expect(value(page)).toHaveText("120 N");
+		await expect(editor(page).locator(".mle-sim-preview .mle-sim-problems")).toHaveCount(0);
+		// Nothing is written before saving.
+		expect(await noteText(page)).toBe(text);
+		await editor(page).locator(".mle-sim-editor-buttons button", { hasText: "キャンセル" }).click();
+		await confirm(page).locator(".mod-warning").click();
+		await expect(editor(page)).toHaveCount(0);
+	});
 });

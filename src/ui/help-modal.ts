@@ -11,7 +11,7 @@ const SECTIONS: { title: MessageKey; items: MessageKey[] }[] = [
 	{ title: "help.windowTitle", items: ["help.window1", "help.window2", "help.window3", "help.window4", "help.window5"] },
 	{ title: "help.featuresTitle", items: ["help.features1", "help.features2", "help.features3", "help.features4"] },
 	{ title: "help.calcTitle", items: ["help.calc1", "help.calc2", "help.calc3", "help.calc4"] },
-	{ title: "help.simTitle", items: ["help.sim1", "help.sim2", "help.sim3", "help.sim4"] },
+	{ title: "help.simTitle", items: ["help.sim1", "help.sim2", "help.sim3", "help.sim4", "help.sim5"] },
 	{ title: "help.storageTitle", items: ["help.storage1", "help.storage2"] },
 ];
 

@@ -3,8 +3,16 @@
 import { type MessageKey, t } from "../i18n";
 import type { Issue } from "../calc/latex-parser";
 import type { NumberIssue } from "../simulation/compile";
-import type { SimItem, SimProblem } from "../simulation/config";
+import { parseSimulation, type SimItem, type SimProblem } from "../simulation/config";
+import { SimulationModel } from "../simulation/model";
 import { issueText } from "./calc-panel";
+
+const SUPERSCRIPTS: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+
+// A unit as it is read: mm^2 → mm².
+export function unitText(unit: string): string {
+	return unit.replace(/\^(-?\d+)/g, (_match, power: string) => Array.from(power, (char) => SUPERSCRIPTS[char]).join(""));
+}
 
 export function numberIssueText(issue: NumberIssue): string {
 	return issue === "tooHeavy" ? t("sim.issue.tooHeavy") : issueText({ code: issue });
@@ -27,6 +35,24 @@ export function problemText(problem: SimProblem): string {
 	}
 	const text = t(problem.key, params);
 	return problem.line === undefined ? text : t("sim.error.atLine", { line: problem.line, text });
+}
+
+// Everything found wrong with a definition, in words: for what is handed to an AI and when pasting.
+export function diagnose(source: string): { errors: string[]; warnings: string[] } {
+	const config = parseSimulation(source);
+	const of = (severity: SimProblem["severity"]) => config.problems.filter((problem) => problem.severity === severity).map(problemText);
+	const warnings = of("warning");
+	if (config.unknown.length > 0) {
+		warnings.push(t("sim.editor.unknown", { names: config.unknown.join(", ") }));
+	}
+	if (config.variables.length > 0) {
+		new SimulationModel(config).results().forEach(({ item, result }, index) => {
+			if (result?.issue) {
+				warnings.push(t("sim.ai.startIssue", { name: itemLabel(item, index, config.title, config.items.length), issue: numberIssueText(result.issue) }));
+			}
+		});
+	}
+	return { errors: of("error"), warnings };
 }
 
 export function itemLabel(item: SimItem, index: number, title: string, count: number): string {
