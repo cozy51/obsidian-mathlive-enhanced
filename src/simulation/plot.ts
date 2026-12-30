@@ -135,8 +135,6 @@ export interface CurvePoint {
 	y: number;
 }
 
-// The vertical range that shows the curves. A pole (1/x, tan x) doesn't flatten everything else:
-// far-off values are left outside unless they are most of the curve.
 // a ≤ b. Equal values from different formulas may differ in the last digit.
 export function atMost(a: number, b: number): boolean {
 	return a <= b || a - b <= 1e-12 * Math.max(Math.abs(a), Math.abs(b));
@@ -161,6 +159,57 @@ export function allowedRange(limits: readonly { fill: LimitFill; value: number }
 	return low > high ? "empty" : { low, high };
 }
 
+// The conditions of a level as numbers: null without one, NaN when it can't be calculated.
+export interface LevelBounds {
+	min: number | null;
+	max: number | null;
+}
+
+// Which level a value belongs to: the first that fits, thresholds included. "unknown": a threshold
+// before it can't be calculated, so naming a later one could be wrong. Everything that shows a meaning
+// (result, current point, areas of the graph) asks here.
+export function levelIndex(value: number, levels: readonly LevelBounds[]): number | "unknown" | null {
+	for (const [index, { min, max }] of levels.entries()) {
+		if (Number.isNaN(min) || Number.isNaN(max)) {
+			return "unknown";
+		}
+		if ((min === null || atMost(min, value)) && (max === null || atMost(value, max))) {
+			return index;
+		}
+	}
+	return null;
+}
+
+export interface LevelBand {
+	low: number;
+	high: number;
+	index: number;
+}
+
+// The parts of a range that belong to a level, from the bottom up. Between two neighbouring thresholds
+// nothing changes, so one value there speaks for all.
+export function levelBands(levels: readonly LevelBounds[], low: number, high: number): LevelBand[] {
+	const inside = levels.flatMap(({ min, max }) => [min, max]).filter((value): value is number => value !== null && value > low && value < high);
+	const cuts = [low, ...new Set(inside.sort((a, b) => a - b)), high];
+	const bands: LevelBand[] = [];
+	for (let at = 1; at < cuts.length; at += 1) {
+		const [from, to] = [cuts[at - 1], cuts[at]];
+		const index = atMost(to, from) ? null : levelIndex(from + (to - from) / 2, levels);
+		if (typeof index !== "number") {
+			continue;
+		}
+		const last = bands[bands.length - 1];
+		if (last?.index === index && last.high === from) {
+			last.high = to;
+		} else {
+			bands.push({ low: from, high: to, index });
+		}
+	}
+	return bands;
+}
+
+// The vertical range that shows the curves. A pole (1/x, tan x) doesn't flatten everything else:
+// far-off values are left outside unless they are most of the curve.
 export function valueRange(curves: readonly (readonly CurvePoint[])[], type: ScaleType, include: readonly number[], fromZero: boolean): [number, number] {
 	const usable = (value: number) => Number.isFinite(value) && (type === "linear" || value > 0);
 	const values: number[] = [];

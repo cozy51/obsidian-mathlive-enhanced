@@ -544,7 +544,6 @@ limits:
   - label: {{許容値|Allowed}}
     value: delta_allow
     color: "#DC2626"
-    fill: below
 
 levels:
   - label: {{目標範囲内|On target}}
@@ -558,6 +557,7 @@ levels:
 
 graph:
   x: x
+  levelFill: true
   yLabel: {{たわみ|Deflection}}
 
 display:
@@ -572,7 +572,7 @@ animation:
 		id: "rod",
 		category: "engineering",
 		yaml: `title: {{丸棒の引張応力と許容応力|Tensile stress in a round bar}}
-description: {{規格の直径から選び、引張応力が許容範囲(緑)に入る太さを探す|Choose a standard diameter that keeps the stress in the allowed range (green)}}
+description: {{規格の直径から選び、引張応力が許容範囲(緑の範囲)に入る太さを探す|Choose a standard diameter that keeps the stress in the allowed range (green)}}
 formula: sigma = F*1000/(pi/4*d^2)
 label: {{引張応力|Tensile stress}}
 unit: MPa
@@ -615,7 +615,6 @@ limits:
   - label: {{許容応力|Allowed stress}}
     value: sigma_y/S
     color: "#DC2626"
-    fill: below
 
 levels:
   - label: {{許容範囲内|Allowed}}
@@ -629,6 +628,7 @@ levels:
 
 graph:
   x: d
+  levelFill: true
   yLabel: {{引張応力|Tensile stress}}
 
 display:

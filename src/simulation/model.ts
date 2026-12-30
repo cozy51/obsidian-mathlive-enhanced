@@ -5,9 +5,9 @@
 import { formatNumber, type NumberFormat } from "../calc/format";
 import type { Expr } from "../calc/latex-parser";
 import { compile, EvalContext, type NumberFunction, type NumberResult, run, Slots } from "./compile";
-import { nearestOf, type SimConfig, type SimItem, type SimLevel, type SimVariable, tidy } from "./config";
+import { nearestOf, type SimBound, type SimConfig, type SimItem, type SimLevel, type SimVariable, tidy } from "./config";
 import { toLatex } from "./expression";
-import { allowedRange, atMost, type AxisScale, axisScale, type CurvePoint, pointsFor, samplePositions } from "./plot";
+import { allowedRange, type AxisScale, axisScale, type CurvePoint, type LevelBounds, levelIndex, pointsFor, samplePositions } from "./plot";
 
 export interface ItemResult {
 	item: SimItem;
@@ -140,9 +140,11 @@ export class SimulationModel {
 	results(): ItemResult[] {
 		this.ctx.refill();
 		const reference = this.referenceFunction ? run(this.referenceFunction, this.ctx) : null;
+		const values = this.functions.map((fn) => (fn ? run(fn, this.ctx) : null));
+		const bounds = this.levelBounds();
 		return this.config.items.map((item, index) => {
-			const fn = this.functions[index];
-			const result = fn ? run(fn, this.ctx) : null;
+			const result = values[index];
+			const at = result && !result.issue ? levelIndex(result.value, bounds) : null;
 			const usable = result && !result.issue && reference && !reference.issue;
 			const error = usable ? result.value - reference.value : Number.NaN;
 			return {
@@ -152,32 +154,27 @@ export class SimulationModel {
 				error,
 				relativeError: usable && reference.value !== 0 ? Math.abs(error / reference.value) : Number.NaN,
 				achievementRate: usable && reference.value !== 0 ? result.value / reference.value : Number.NaN,
-				level: result && !result.issue ? this.levelOf(result.value) : null,
+				level: typeof at === "number" ? this.config.levels[at] : at,
 			};
 		});
 	}
 
-	// The first level that a result fits. "unknown": a threshold before it can't be calculated, so naming
-	// a later one could be wrong.
-	private levelOf(value: number): SimLevel | "unknown" | null {
-		for (const [index, level] of this.config.levels.entries()) {
-			let fits = true;
-			for (const side of ["min", "max"] as const) {
-				if (!level[side]) {
-					continue;
-				}
-				const fn = this.levelFunctions[index][side];
-				const bound = fn ? run(fn, this.ctx) : null;
-				if (!bound || bound.issue) {
-					return "unknown";
-				}
-				fits &&= side === "min" ? atMost(bound.value, value) : atMost(value, bound.value);
+	// The thresholds at the current values of the variables.
+	levelBounds(): LevelBounds[] {
+		this.ctx.refill();
+		const read = (bound: SimBound | null, fn: NumberFunction | null): number | null => {
+			if (!bound) {
+				return null;
 			}
-			if (fits) {
-				return level;
-			}
-		}
-		return null;
+			const result = fn ? run(fn, this.ctx) : null;
+			return result && !result.issue ? result.value : Number.NaN;
+		};
+		return this.config.levels.map(({ min, max }, index) => ({ min: read(min, this.levelFunctions[index].min), max: read(max, this.levelFunctions[index].max) }));
+	}
+
+	// Whether the levels colour the graph, in place of the range that the limits allow.
+	get fillsLevels(): boolean {
+		return this.config.graph.levelFill && this.config.levels.length > 0;
 	}
 
 	// ---- the graph
@@ -225,9 +222,9 @@ export class SimulationModel {
 		return allowedRange(this.config.limits.map(({ fill }, index) => ({ fill, value: values[index] && !values[index].issue ? values[index].value : Number.NaN })));
 	}
 
-	// Whether a limit changes with the variable on the horizontal axis.
+	// Whether a limit, or the area of a level, changes with the variable on the horizontal axis.
 	get limitsMove(): boolean {
-		return this.config.limits.some((limit) => this.usesAxis(limit.expr));
+		return this.config.limits.some((limit) => this.usesAxis(limit.expr)) || (this.fillsLevels && this.config.levels.some(({ min, max }) => this.usesAxis(min?.expr) || this.usesAxis(max?.expr)));
 	}
 
 	// A curve per item (empty when its formula can't be used). `tooHeavy` when the calculation was cut

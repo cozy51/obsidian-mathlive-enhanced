@@ -105,11 +105,13 @@
 | `min` | 数値・数式・limits や reference の label | なし | 結果がこの値以上のときに当てはまる |
 | `color` | 色 | 通常の文字色 | 結果の文字とグラフの現在位置の色。"#16A34A" のように必ず引用符で囲む |
 
-- 判定・合否・OK/NG・色分けの要求には、最上位の `levels` を使う。結果の横の判定名、結果の文字の色、グラフの現在値マーカーの色がすべて連動する。`limits` は線と塗りつぶしだけで、結果の色は変えない。`levels` がないと、許容値を超えても結果は通常の色(緑)のまま。
+- 判定・合否・OK/NG・色分けの要求には、最上位の `levels` を使う。結果の横の判定名、結果の文字の色、グラフの現在値マーカーと縦線の色がすべて連動する。`graph` に `levelFill: true` を書くと、グラフの背景も同じ条件と色で塗り分ける。同じ条件をほかの場所に書く必要はない。`limits` は線と塗りつぶしだけで、結果の色は変えない。`levels` がないと、許容値を超えても結果は通常の色(緑)のまま。
 - 条件は `max`(以下)と `min`(以上)だけで書く。`value`・`condition`・`when`・`name` などの項目や、`"<= 5"` のような比較の式は使えない。
-- 上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらも省略できるのは最後の項目だけで、「それ以外」を表す。
+- 上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらもちょうどの値を含む。どちらも省略できるのは最後の項目だけで、「それ以外」を表す。
 - 小さいほどよい量: `- {label: 目標範囲内, max: delta_allow*0.5, color: "#16A34A"}`、`- {label: 許容範囲内, max: delta_allow, color: "#D97706"}`、`- {label: 許容値超過, color: "#DC2626"}` の順に並べる。
 - 大きいほどよい量(安全率など): `- {label: 十分, min: 1.5, color: "#16A34A"}`、`- {label: 不足, color: "#DC2626"}`。
+- 範囲内だけがよい量: `- {label: 適正, min: 9.8, max: 10.2, color: "#16A34A"}`、`- {label: 範囲外, color: "#DC2626"}`。
+- `levels` があるときの塗りつぶしは `levelFill: true` で行い、`limits` には `fill` を書かない(線だけにする)。`color` のない項目と、計算できない範囲は塗らない。
 - `limits` や `reference` に同じ値があるときは、その `label` だけを書いて再利用できる(例: `max: 許容応力`。`許容応力*0.5` のような式の中では使えない)。線・塗りつぶしと判定の値がそろう。
 - すべての数式の結果に同じ条件を使う。意味や単位の違う数式が混ざるときは使わない。
 
@@ -140,6 +142,7 @@
 | `referenceLine` | true / false | reference があれば true | 基準値の線を表示する |
 | `currentPoint` | true / false | `true` | 現在の値の点を表示する |
 | `currentLine` | true / false | `true` | 現在の値の縦線を表示する |
+| `levelFill` | true / false | `false` | true なら、`levels` の判定範囲を判定色の薄い色で縦軸方向に塗り分け、範囲の中に判定名を出す。`limits` の `fill` は使わない |
 | `zoom` | true / false | `true` | 拡大・縮小できるようにする |
 
 ### display: 表示項目と表示精度
@@ -396,7 +399,6 @@ limits:
   - label: 許容値
     value: delta_allow
     color: "#DC2626"
-    fill: below
 
 levels:
   - label: 目標範囲内
@@ -410,6 +412,7 @@ levels:
 
 graph:
   x: x
+  levelFill: true
   yLabel: たわみ
 
 display:
@@ -425,7 +428,7 @@ animation:
 
 ```yaml
 title: 丸棒の引張応力と許容応力
-description: 規格の直径から選び、引張応力が許容範囲(緑)に入る太さを探す
+description: 規格の直径から選び、引張応力が許容範囲(緑の範囲)に入る太さを探す
 formula: sigma = F*1000/(pi/4*d^2)
 label: 引張応力
 unit: MPa
@@ -468,7 +471,6 @@ limits:
   - label: 許容応力
     value: sigma_y/S
     color: "#DC2626"
-    fill: below
 
 levels:
   - label: 許容範囲内
@@ -482,6 +484,7 @@ levels:
 
 graph:
   x: d
+  levelFill: true
   yLabel: 引張応力
 
 display:

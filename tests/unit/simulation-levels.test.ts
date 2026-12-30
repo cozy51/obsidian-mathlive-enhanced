@@ -3,11 +3,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "../../src/i18n";
 import { parseSimulation, type SimLevel } from "../../src/simulation/config";
 import { SimulationModel } from "../../src/simulation/model";
+import { levelBands, levelIndex } from "../../src/simulation/plot";
 import { presetsText, readPresets } from "../../src/simulation/preset-text";
 import { readRaw, updateYaml, withDefaults } from "../../src/simulation/yaml";
 
 vi.mock("../../src/ui/calc-panel", () => ({ issueText: (issue: { code: string }) => issue.code }));
-import { diagnose } from "../../src/ui/sim-text";
+import { diagnose, limitWarnings } from "../../src/ui/sim-text";
 
 beforeAll(() => setLanguage("ja"));
 
@@ -141,6 +142,52 @@ describe("what the result means", () => {
 	it("is judged for each formula, and not where there is no result", () => {
 		const running = model(`formula: x\nseries: [1/x, 50]\nvariables: {x: {min: 0, max: 9, default: 0}}\nlevels: [{label: 小, max: 10}, {label: 大}]`);
 		expect(running.results().map(({ level }) => name(level))).toEqual(["小", null, "大"]);
+	});
+});
+
+describe("the ranges in the graph", () => {
+	const none = Number.NaN;
+	it.each([
+		["upper values, then the rest", [{ min: null, max: 160 }, { min: null, max: 320 }, { min: null, max: null }], [[0, 160, 0], [160, 320, 1], [320, 700, 2]]],
+		["lower values", [{ min: 300, max: null }, { min: 100, max: null }, { min: null, max: null }], [[0, 100, 2], [100, 300, 1], [300, 700, 0]]],
+		["both, with the same meaning on two sides", [{ min: 200, max: 300 }, { min: null, max: null }], [[0, 200, 1], [200, 300, 0], [300, 700, 1]]],
+		["gaps", [{ min: 100, max: 200 }, { min: 400, max: 500 }], [[100, 200, 0], [400, 500, 1]]],
+		["overlaps: the first counts", [{ min: 200, max: 400 }, { min: 100, max: 300 }, { min: null, max: 600 }], [[0, 100, 2], [100, 200, 1], [200, 400, 0], [400, 600, 2]]],
+		["one inside an earlier one never shows", [{ min: null, max: 400 }, { min: 100, max: 200 }], [[0, 400, 0]]],
+		["thresholds out of sight", [{ min: null, max: -5 }, { min: null, max: 9000 }], [[0, 700, 1]]],
+		["min above max fits nothing", [{ min: 300, max: 200 }], []],
+		["a threshold that can't be calculated: only what is certain", [{ min: null, max: 100 }, { min: null, max: none }, { min: null, max: null }], [[0, 100, 0]]],
+		["no levels", [], []],
+	] as const)("%s", (_name, levels, expected) => {
+		const bands = levelBands(levels, 0, 700);
+		expect(bands.map(({ low, high, index }) => [low, high, index])).toEqual(expected);
+		// What a value is called and the colour behind it agree everywhere; on a threshold one of its sides does.
+		for (let value = 0; value <= 700; value += 2.5) {
+			const found = bands.filter((band) => band.low <= value && value <= band.high).map((band) => band.index);
+			const index = levelIndex(value, levels);
+			expect(typeof index === "number" ? found.includes(index) : found.length === 0, String(value)).toBe(true);
+		}
+	});
+
+	const BASE = "formula: x\nvariables: {x: {min: 0, max: 100, default: 1}, a: {min: 0, max: 50, default: 10}}\n";
+	it("follow the variables, and are off unless wanted", () => {
+		const levels = "levels: [{label: 良, max: a, color: \"#16A34A\"}, {label: 否, color: \"#DC2626\"}]\n";
+		expect(model(BASE + levels).fillsLevels).toBe(false);
+		const running = model(`${BASE}${levels}graph: {x: x, levelFill: true}`);
+		expect(running.fillsLevels).toBe(true);
+		expect(running.limitsMove).toBe(false);
+		expect(levelBands(running.levelBounds(), 0, 100)[0]).toEqual({ low: 0, high: 10, index: 0 });
+		running.set("a", 40);
+		expect(levelBands(running.levelBounds(), 0, 100)[0]).toEqual({ low: 0, high: 40, index: 0 });
+		expect(model(`${BASE}levels: [{label: 良, max: x*2}]\ngraph: {x: x, levelFill: true}`).limitsMove).toBe(true);
+	});
+
+	it("say what can't be shaded", () => {
+		const limits = "limits: [{value: 5, fill: above}, {value: 1, fill: below}]\n";
+		expect(limitWarnings(model(`${BASE}${limits}levels: [{max: 1/(a-10)}, {}]\ngraph: {levelFill: true}`))).toEqual(["計算できないしきい値があるため、判定できない範囲は塗りつぶしていません。"]);
+		expect(limitWarnings(model(`${BASE}${limits}levels: [{max: 1}, {}]\ngraph: {levelFill: true}`))).toEqual([]);
+		expect(limitWarnings(model(`${BASE}${limits}levels: [{max: 1}, {}]`))).toEqual(["下限が上限より大きいため、許容範囲がありません。"]);
+		expect(diagnose(`${BASE}graph:\n  levelFill: true`)).toEqual({ errors: [], warnings: ["4 行目: graph.levelFill には levels（計算結果の意味付け）が必要です。"] });
 	});
 });
 

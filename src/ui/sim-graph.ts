@@ -12,7 +12,7 @@ import { formatNumber, type NumberFormat } from "../calc/format";
 import type { SimItem } from "../simulation/config";
 import { type SimulationModel } from "../simulation/model";
 import { limitLabel, limitWarnings, unitText } from "./sim-text";
-import { type AxisScale, axisScale, axisTicks, type CurvePoint, tickText, valueRange } from "../simulation/plot";
+import { type LevelBand, levelBands, type AxisScale, axisScale, axisTicks, type CurvePoint, tickText, valueRange } from "../simulation/plot";
 
 const DASHES: Record<SimItem["lineStyle"], string> = { solid: "", dashed: "7 4", dotted: "2 4" };
 // How close to the point a mouse and a finger have to be to take hold of it, in px.
@@ -162,7 +162,7 @@ export class SimGraphView {
 		this.curves = this.visible(shown.curves);
 		const reference = graph.referenceLine && !model.referenceMoves ? [model.referenceAt(model.get(graph.x))] : [];
 		const limits = model.limitValues();
-		const auto = valueRange(this.visible(whole.curves), graph.yScale, [...reference, ...limits.map((limit) => limit?.value ?? Number.NaN)], items.some((item) => item.type === "bar"));
+		const auto = valueRange(this.visible(whole.curves), graph.yScale, [...reference, ...limits.map((limit) => limit?.value ?? Number.NaN), ...(model.fillsLevels ? model.levelBounds().flatMap(({ min, max }) => [min ?? Number.NaN, max ?? Number.NaN]) : [])], items.some((item) => item.type === "bar"));
 		let low = graph.yMin ?? auto[0];
 		let high = graph.yMax ?? auto[1];
 		if (low >= high) {
@@ -194,7 +194,12 @@ export class SimGraphView {
 		const clip = svg.createSvg("defs").createSvg("clipPath", { attr: { id: this.clipId } });
 		clip.createSvg("rect", { attr: { x: left, y: top - 1, width: Math.max(0, right - left), height: Math.max(0, bottom - top + 2) } });
 
-		this.allowedArea(svg);
+		const bands = this.hooks.model.fillsLevels ? levelBands(this.hooks.model.levelBounds(), y.min, y.max) : null;
+		if (bands) {
+			this.levelAreas(svg, bands);
+		} else {
+			this.allowedArea(svg);
+		}
 		const grid = svg.createSvg("g", { cls: "mle-sim-grid" });
 		const text = svg.createSvg("g", { cls: "mle-sim-axis-text" });
 		for (const tick of yTicks) {
@@ -233,6 +238,7 @@ export class SimGraphView {
 			this.referenceLine(plot);
 		}
 		this.limitLines(plot);
+		this.levelNames(plot, bands ?? []);
 		const bars = items.map((item, index) => ({ item, index })).filter(({ item, index }) => item.type === "bar" && !this.hidden.has(index));
 		items.forEach((item, index) => this.curve(plot, item, this.curves[index] ?? [], bars.findIndex((each) => each.index === index), bars.length));
 		// Not clipped, so a point at the very edge is whole; those outside aren't drawn at all.
@@ -348,6 +354,36 @@ export class SimGraphView {
 		}
 	}
 
+	// What each part of the graph means, in its colour, behind everything else.
+	private levelAreas(parent: SVGElement, bands: LevelBand[]) {
+		const { left, right } = this.layout as Layout;
+		const { levels } = this.hooks.model.config;
+		for (const { low, high, index } of bands) {
+			const from = this.py(high);
+			const height = this.py(low) - from;
+			if (levels[index].color && height > 0) {
+				parent
+					.createSvg("rect", { cls: "mle-sim-level-area", attr: { x: left, y: from, width: Math.max(0, right - left), height: round(height), "data-level": String(index) } })
+					.style.setProperty("--mle-sim-color", levels[index].color);
+			}
+		}
+	}
+
+	// Their names, only where there is room for them.
+	private levelNames(parent: SVGElement, bands: LevelBand[]) {
+		const { levels } = this.hooks.model.config;
+		for (const { low, high, index } of bands) {
+			const { label, color } = levels[index];
+			const from = this.py(high);
+			const to = this.py(low);
+			if (label && color && to - from >= 20) {
+				const group = parent.createSvg("g");
+				group.style.setProperty("--mle-sim-color", color);
+				this.placeLabel(group, label, [(from + to) / 2 + 4], "mle-sim-level-text", 10);
+			}
+		}
+	}
+
 	// Allowed values: level lines at what they are now.
 	private limitLines(parent: SVGElement) {
 		const { model } = this.hooks;
@@ -379,15 +415,25 @@ export class SimGraphView {
 		// Above the line, or under it when there is no room, at the end where the curves are further off.
 		const above = y - 5;
 		const below = y + 13;
+		this.placeLabel(parent, label, above < layout.top + 8 ? [below] : below > layout.bottom - 2 ? [above] : [above, below], cls);
+	}
+
+	// Writes a text at the first of the heights that is free. With `clear` it is left out unless there is
+	// one, that far from the curves.
+	private placeLabel(parent: SVGElement, label: string, heights: number[], cls: string, clear?: number) {
+		const layout = this.layout as Layout;
 		const size = 12 + Array.from(label).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 11 : 6.5), 0);
-		const places = (above < layout.top + 8 ? [below] : below > layout.bottom - 2 ? [above] : [above, below]).flatMap((at) => {
+		const places = heights.flatMap((at) => {
 			const room = (from: number, to: number) =>
 				Math.min(1e6, ...this.curves.flatMap((curve) => curve.filter((point) => this.drawable(point.y) && this.px(point.x) >= from && this.px(point.x) <= to).map((point) => Math.abs(this.py(point.y) - at + 4))));
-			const left = { left: layout.left, right: layout.left + size, at, end: false };
-			const right = { left: layout.right - size, right: layout.right, at, end: true };
-			return room(right.left, right.right) > room(left.left, left.right) ? [right, left] : [left, right];
+			const left = { left: layout.left, right: layout.left + size, at, end: false, room: room(layout.left, layout.left + size) };
+			const right = { left: layout.right - size, right: layout.right, at, end: true, room: room(layout.right - size, layout.right) };
+			return right.room > left.room ? [right, left] : [left, right];
 		});
-		const free = places.find((place) => !this.labels.some((other) => Math.abs(other.at - place.at) < 13 && other.left < place.right && place.left < other.right));
+		const free = places.find((place) => (clear === undefined || place.room >= clear) && !this.labels.some((other) => Math.abs(other.at - place.at) < 13 && other.left < place.right && place.left < other.right));
+		if (!free && clear !== undefined) {
+			return;
+		}
 		const place = free ?? places[0];
 		this.labels.push(place);
 		svgText(parent, label, { x: place.end ? layout.right - 6 : layout.left + 6, y: place.at, "text-anchor": place.end ? "end" : "start", class: cls });
