@@ -503,9 +503,12 @@ limits: [${limits}]`);
 			};
 		});
 		const close = (a, b) => expect(Math.abs(a - b)).toBeLessThan(0.1);
+		// The graph is drawn in the frame after a change.
+		const drawn = () => page.evaluate(() => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve(true)))));
 		const set = async (name, value) => {
 			await input(sim, name).fill(value);
 			await input(sim, name).press("Enter");
+			await drawn();
 		};
 
 		await openNote(page, obsidian, graph("{value: 20}"));
@@ -544,8 +547,8 @@ limits: [${limits}]`);
 		await within();
 		await sim.locator(".mle-sim-svg").dblclick();
 		await sim.evaluate((el) => el.setCssStyles({ width: "380px" }));
-		await expect.poll(() => read().then((at) => at.wide)).toBe(true);
-		await within();
+		await drawn();
+		expect((await within()).wide).toBe(true);
 		// The wrong way round, equal, and right again.
 		await set("k", "2");
 		await expect(area).toHaveCount(0);
