@@ -406,6 +406,7 @@ body.mle-widgets-block .markdown-source-view.mod-cm6 .mle-widget {
 
 .mle-toolbar-tabs {
   display: flex;
+  padding: 3px;
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -439,7 +440,8 @@ button.mle-toolbar-tab.is-active:not(.clickable-icon) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
   gap: 3px;
-  max-height: 150px;
+  max-height: 156px;
+  padding: 3px;
   overflow-y: auto;
 }
 
@@ -487,8 +489,10 @@ button.mle-palette-button:not(.clickable-icon):hover {
   font-size: 0.75em;
 }
 
-/* Formula, LaTeX and preview. */
+/* Formula, LaTeX and preview. Scrolling boxes keep 3px inside their edges, here and elsewhere: focus
+   rings, and the borders some themes draw as shadows around buttons, would be cut off there. */
 .mle-editor-body {
+  padding: 3px;
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
@@ -830,6 +834,7 @@ button.mle-recent-chip:not(.clickable-icon):hover {
 
 .mle-category-tabs {
   display: flex;
+  padding: 3px 3px 0;
   gap: 2px;
   overflow-x: auto;
   flex: none;
@@ -895,6 +900,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 .mle-template-detail {
   flex: 1 1 auto;
+  padding: 3px;
   min-width: 0;
   overflow-y: auto;
 }
@@ -2486,11 +2492,11 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 
 .mle-sim-form {
   flex-grow: 1.2;
-  padding-inline-end: 6px;
+  padding: 3px 6px 3px 3px;
 }
 
 .mle-sim-editor-side {
-  padding-inline-start: var(--size-4-4, 16px);
+  padding: 3px 3px 3px var(--size-4-4, 16px);
   border-inline-start: 1px solid var(--background-modifier-border);
 }
 
@@ -2707,6 +2713,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 }
 
 .mle-sim-variables-scroll {
+  padding: 3px 0;
   overflow-x: auto;
 }
 
@@ -2808,7 +2815,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   }
 
   .mle-sim-editor-side {
-    padding: 10px 0 0;
+    padding: 10px 3px 3px;
     border: none;
     border-top: 1px solid var(--background-modifier-border);
   }

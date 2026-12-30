@@ -534,6 +534,8 @@ export class SimulationView {
 	}
 
 	play() {
+		// A preset still on its way counts as reached.
+		this.endGlide();
 		const { player, model } = this;
 		if (!player || !model || player.frame) {
 			return;

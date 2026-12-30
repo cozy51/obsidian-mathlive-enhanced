@@ -1,5 +1,5 @@
 // The editor window's size: tall enough by default, a button to enlarge it and handles to drag it.
-import { editorModal, expect, placeCursor, runCommand, setSettings, test, cancelButton, typeLatex } from "./fixtures.mjs";
+import { editorModal, expect, placeCursor, resetApp, runCommand, setSettings, test, cancelButton, typeLatex } from "./fixtures.mjs";
 
 const height = (page) => page.evaluate(() => document.querySelector(".modal.mle-editor-modal").getBoundingClientRect().height);
 const fieldHeight = (page) => page.evaluate(() => document.querySelector("#mle-editor-field").getBoundingClientRect().height);
@@ -94,4 +94,50 @@ test.describe("the editor window's size", () => {
 		// The height it grew to is not remembered for the next formula.
 		expect(await page.evaluate((id) => window.app.plugins.plugins[id].settings.windowHeight, "mathlive-enhanced")).toBe(480);
 	});
+});
+
+// Focus rings, and the borders some themes draw as shadows, lie just outside a control: at the very
+// edge of a scrolling box they are cut off.
+test("no control sits flush against an edge that cuts it off", async ({ page, obsidian }) => {
+	const cut = () =>
+		page
+			.locator(".modal")
+			.last()
+			.evaluate((root) => {
+				const found = new Set();
+				for (const el of root.querySelectorAll("button:not(.clickable-icon), input:not([type=checkbox]):not([type=range]), select, textarea")) {
+					const box = el.getBoundingClientRect();
+					if (box.width === 0) {
+						continue;
+					}
+					for (let parent = el.parentElement; parent && root.contains(parent); parent = parent.parentElement) {
+						if (getComputedStyle(parent).overflowX === "visible") {
+							continue;
+						}
+						const outer = parent.getBoundingClientRect();
+						const left = outer.left + parent.clientLeft;
+						const room = { left: box.left - left, right: left + parent.clientWidth - box.right, top: parent.scrollTop === 0 ? box.top - outer.top - parent.clientTop : 9 };
+						for (const [side, space] of Object.entries(room)) {
+							// Further out is scrolled away, not cut.
+							if (space > -1 && space < 2) {
+								found.add(`${side}: ${el.className} in ${parent.className}`);
+							}
+						}
+					}
+				}
+				return [...found];
+			});
+	for (const command of ["new-simulation", "insert-simulation-template", "insert-math", "open-templates"]) {
+		await resetApp(page, obsidian.defaults, "行\n");
+		await placeCursor(page, "行", 1);
+		await runCommand(page, command);
+		await expect(page.locator(".modal").last()).toBeVisible();
+		await page.waitForTimeout(400);
+		expect(await cut(), command).toEqual([]);
+		if (command === "new-simulation") {
+			await page.locator(".mle-sim-editor-modal .mle-segmented button", { hasText: "YAML" }).click();
+			expect(await cut(), "YAML").toEqual([]);
+		}
+	}
+	await resetApp(page, obsidian.defaults, "行\n");
 });

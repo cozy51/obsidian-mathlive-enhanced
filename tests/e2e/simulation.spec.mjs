@@ -358,6 +358,22 @@ test.describe("in the note", () => {
 		expect(await noteText(page)).toBe(note);
 	});
 
+	test("playing right after a preset starts from the preset, not from halfway to it", async ({ page, obsidian }) => {
+		await openNote(page, obsidian, only("formula: x\nvariables:\n  x: {min: 0, max: 10, default: 2, presets: [10]}\nanimation: {duration: 60000, loop: false}"));
+		const sim = sims(page).first();
+		await expect(input(sim, "x")).toHaveValue("2");
+		await sim.evaluate((el) => {
+			el.querySelector(".mle-sim-preset").click();
+			el.querySelector(".mle-sim-play").click();
+		});
+		await page.waitForTimeout(500);
+		// The preset is the end of the range, so it plays from the beginning.
+		await expect(sim.locator(".mle-sim-play")).toHaveClass(/is-playing/);
+		expect(Number(await input(sim, "x").inputValue())).toBeLessThan(1);
+		await sim.locator(".mle-sim-stop").click();
+		await expect(input(sim, "x")).toHaveValue("10");
+	});
+
 	test("only “save current values” writes to the note", async ({ page, obsidian }) => {
 		const text = `前\n\n${block(COMPOUND)}\n後\n`;
 		await openNote(page, obsidian, text);
