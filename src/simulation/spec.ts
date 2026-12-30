@@ -178,7 +178,7 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		label: { type: "text", about: ["名称。計算結果の横に出る", "the name, shown beside the result"] },
 		max: { type: "threshold", about: ["結果がこの値以下のときに当てはまる", "applies when the result is this or less"] },
 		min: { type: "threshold", about: ["結果がこの値以上のときに当てはまる", "applies when the result is this or more"] },
-		color: { type: "color", fallback: ["通常の色", "the usual colour"], about: ["結果の文字とグラフの現在位置の色。\"#16A34A\" のように必ず引用符で囲む", "colour of the result and of the current point in the graph, always quoted: \"#16A34A\""] },
+		color: { type: "color", fallback: ["通常の文字色", "the colour of normal text"], about: ["結果の文字とグラフの現在位置の色。\"#16A34A\" のように必ず引用符で囲む", "colour of the result and of the current point in the graph, always quoted: \"#16A34A\""] },
 	},
 	graph: {
 		enabled: { type: "boolean", fallback: true, about: ["グラフを表示する", "show the graph"] },

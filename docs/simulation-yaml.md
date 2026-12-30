@@ -96,16 +96,18 @@
 - `below` が複数なら最も小さい値以下、`above` が複数なら最も大きい値以上になる。下限が上限より大きいとき、または計算できない条件があるときは塗らずに警告を出す。
 - `fill` を省略すると水平線だけになる。
 
-### levels: 計算結果の意味付け(名称と色)
+### levels: 計算結果の判定(判定名と色分け)
 
 | 項目 | 型・使える値 | 省略時 | 内容 |
 | --- | --- | --- | --- |
 | `label` | 文字 | なし | 名称。計算結果の横に出る |
 | `max` | 数値・数式・limits や reference の label | なし | 結果がこの値以下のときに当てはまる |
 | `min` | 数値・数式・limits や reference の label | なし | 結果がこの値以上のときに当てはまる |
-| `color` | 色 | 通常の色 | 結果の文字とグラフの現在位置の色。"#16A34A" のように必ず引用符で囲む |
+| `color` | 色 | 通常の文字色 | 結果の文字とグラフの現在位置の色。"#16A34A" のように必ず引用符で囲む |
 
-- 許容値や目標値に応じて判定名や色を変えたいときに使う。上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらもない項目は「それ以外」で、最後に置く。
+- 判定・合否・OK/NG・色分けの要求には、最上位の `levels` を使う。結果の横の判定名、結果の文字の色、グラフの現在値マーカーの色がすべて連動する。`limits` は線と塗りつぶしだけで、結果の色は変えない。`levels` がないと、許容値を超えても結果は通常の色(緑)のまま。
+- 条件は `max`(以下)と `min`(以上)だけで書く。`value`・`condition`・`when`・`name` などの項目や、`"<= 5"` のような比較の式は使えない。
+- 上から順に調べ、最初に当てはまった項目を使う。`max` と `min` を両方書くと、両方を満たすとき。どちらも省略できるのは最後の項目だけで、「それ以外」を表す。
 - 小さいほどよい量: `- {label: 目標範囲内, max: delta_allow*0.5, color: "#16A34A"}`、`- {label: 許容範囲内, max: delta_allow, color: "#D97706"}`、`- {label: 許容値超過, color: "#DC2626"}` の順に並べる。
 - 大きいほどよい量(安全率など): `- {label: 十分, min: 1.5, color: "#16A34A"}`、`- {label: 不足, color: "#DC2626"}`。
 - `limits` や `reference` に同じ値があるときは、その `label` だけを書いて再利用できる(例: `max: 許容応力`。`許容応力*0.5` のような式の中では使えない)。線・塗りつぶしと判定の値がそろう。
@@ -279,45 +281,6 @@ display:
   precision: 9
 ```
 
-### フックの法則
-
-```yaml
-title: フックの法則
-description: ひずみと応力の関係。縦弾性係数を変えて材料を比べる
-formula: sigma = E*1000*epsilon/100
-label: 応力
-unit: MPa
-
-variables:
-  epsilon:
-    label: ひずみ
-    min: 0
-    max: 0.2
-    default: 0.1
-    step: 0.005
-    unit: "%"
-  E:
-    label: 縦弾性係数
-    min: 10
-    max: 250
-    default: 206
-    step: 1
-    unit: GPa
-    presets: [70, 110, 193, 206]
-
-graph:
-  x: epsilon
-  yLabel: 応力
-
-display:
-  precision: 4
-  precisionMode: significant
-
-animation:
-  enabled: true
-  variable: epsilon
-```
-
 ### 分割複利と連続複利
 
 ```yaml
@@ -362,6 +325,100 @@ animation:
   enabled: true
   variable: t
   duration: 5000
+```
+
+### 片持ち梁のたわみ
+
+```yaml
+title: 片持ち梁のたわみ
+description: 先端に集中荷重を受ける長方形断面の片持ち梁のたわみ曲線
+formula: y = if(x <= L, F*x^2*(3*L-x)/(6*E*1000*(b*h^3/12)), F*L^2*(3*x-L)/(6*E*1000*(b*h^3/12)))
+label: たわみ
+unit: mm
+
+variables:
+  F:
+    label: 荷重
+    min: 0
+    max: 1000
+    default: 200
+    step: 10
+    unit: "N"
+  L:
+    label: 荷重点までの長さ
+    min: 100
+    max: 1000
+    default: 500
+    step: 10
+    unit: mm
+  b:
+    label: 断面の幅
+    min: 5
+    max: 100
+    default: 30
+    step: 1
+    unit: mm
+  h:
+    label: 断面の高さ
+    min: 5
+    max: 100
+    default: 20
+    step: 1
+    unit: mm
+  E:
+    label: 縦弾性係数
+    min: 10
+    max: 250
+    default: 206
+    step: 1
+    unit: GPa
+    presets:
+      - {value: 70, label: アルミ}
+      - {value: 110, label: チタン}
+      - {value: 193, label: ステンレス}
+      - {value: 206, label: 鋼}
+  x:
+    label: 固定端からの距離
+    min: 0
+    max: 1000
+    default: 500
+    step: 10
+    unit: mm
+  delta_allow:
+    label: 許容たわみ
+    min: 1
+    max: 20
+    default: 5
+    step: 0.5
+    unit: mm
+
+limits:
+  - label: 許容値
+    value: delta_allow
+    color: "#DC2626"
+    fill: below
+
+levels:
+  - label: 目標範囲内
+    max: delta_allow*0.5
+    color: "#16A34A"
+  - label: 許容範囲内
+    max: delta_allow
+    color: "#D97706"
+  - label: 許容値超過
+    color: "#DC2626"
+
+graph:
+  x: x
+  yLabel: たわみ
+
+display:
+  precision: 4
+  precisionMode: significant
+
+animation:
+  enabled: true
+  variable: F
 ```
 
 ### 丸棒の引張応力と許容応力

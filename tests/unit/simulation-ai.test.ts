@@ -126,7 +126,7 @@ describe("the context for an AI", () => {
 
 	it("explains the allowed values, presets only, separators and folding, and what doesn't exist", () => {
 		const text = aiContext({ version: "1", request: REQUEST });
-		for (const part of ["### variables の presets: 名称を付けるプリセット", "{value: 206, label: 鋼}", "### levels: 計算結果の意味付け", "max: 許容応力", "min: 1.5, color", "許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定", "### limits: 許容値・規格値", "| `fill` | `none` / `below` / `above` | `none` |", "value: 9.8, fill: above", "value: delta_allow*0.5", "    fill: below", "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: false", "value: sigma_y/S"]) {
+		for (const part of ["### variables の presets: 名称を付けるプリセット", "{value: 206, label: 鋼}", "### levels: 計算結果の判定(判定名と色分け)", "判定・合否・OK/NG・色分けの要求には、最上位の `levels` を使う", "`value`・`condition`・`when`・`name` などの項目", "max: 許容応力", "min: 1.5, color", "許容範囲外の塗りつぶし、塗りつぶしの色や透明度の指定", "### limits: 許容値・規格値", "| `fill` | `none` / `below` / `above` | `none` |", "value: 9.8, fill: above", "value: delta_allow*0.5", "    fill: below", "presetOnly: true", "thousandsSeparator: true", "formulaCollapsed: false", "value: sigma_y/S"]) {
 			expect(text).toContain(part);
 		}
 	});

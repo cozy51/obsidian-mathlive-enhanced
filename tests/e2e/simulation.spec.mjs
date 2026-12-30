@@ -1,5 +1,6 @@
 // Simulations in the real app: pasted blocks that work at once, sliders, graphs and animation, the
 // editor window and templates, what is (and isn't) written to the note, and a clean end.
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, fileText, noteText, placeCursor, PLUGIN_ID, resetApp, runCommand, setMode, setSettings, test } from "./fixtures.mjs";
@@ -727,14 +728,22 @@ levels:
 		await expect(name).toContainText("チタン合金");
 		await expect(level).toHaveText("許容範囲内");
 		await expect(marker).toHaveCSS("fill", "rgb(217, 119, 6)");
-		// A long name is cut short, never the layout.
-		expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-		for (const width of ["420px", "300px"]) {
+		// Neither the name nor the number is cut off, however narrow.
+		for (const width of ["900px", "600px", "420px", "300px"]) {
 			await sim.evaluate((el, width) => el.setCssStyles({ width }), width);
 			expect(await control.evaluate((el) => {
 				const right = el.getBoundingClientRect().right + 1;
 				return [...el.querySelectorAll("*")].every((each) => each.getBoundingClientRect().right <= right || each.closest(".mle-sim-slider"));
 			})).toBe(true);
+			expect(await control.locator(".mle-sim-preset-name, .mle-sim-input").evaluateAll((all) => all.every((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1))).toBe(true);
+			// The slider stays where it is when the name changes.
+			const top = () => control.evaluate((el) => el.querySelector(".mle-sim-slider").getBoundingClientRect().top - el.getBoundingClientRect().top);
+			const before = await top();
+			await control.locator(".mle-sim-preset").nth(3).click();
+			await expect(name).toHaveText("鋼");
+			expect(await top()).toBe(before);
+			await control.locator(".mle-sim-preset").nth(1).click();
+			await expect(name).toContainText("チタン合金");
 		}
 		await sim.evaluate((el) => el.setCssStyles({ width: "" }));
 		await control.locator(".mle-sim-preset").nth(0).click();
@@ -759,6 +768,26 @@ levels:
 		await input(sim, "k").press("Enter");
 		await expect(level).toHaveText(["判定できません", "判定できません"]);
 		await expect(result(sim, 1)).toHaveText(/^20/);
+
+		// Settings that don't exist are named, and a misread condition is no "all is well".
+		await openNote(page, obsidian, only("formula: x\nvariables: {x: {min: 0, max: 9, default: 9}}\njudgement: [{label: 内, max: 5}]"));
+		await expect(sim.locator(".mle-sim-problems")).toContainText("judgement");
+		await openNote(page, obsidian, only("formula: x\nvariables: {x: {min: 0, max: 9, default: 9}}\nlevels: [{label: 内, value: 5, color: \"#16A34A\"}, {label: 外, color: \"#DC2626\"}]"));
+		await expect(level).toHaveText("判定できません");
+		await expect(sim.locator(".mle-sim-problems")).toContainText("max または min");
+		await expect(result(sim)).toHaveCSS("color", await sim.evaluate((el) => getComputedStyle(el).color));
+
+		// The sample in the documents does what it says there.
+		const sample = readFileSync(path.join(ROOT, "docs/samples/simulation.md"), "utf8").match(/```simulation\n(title: 動作確認[\s\S]*?)\n```/)[1];
+		await openNote(page, obsidian, only(sample));
+		for (const [index, value, text, color] of [[3, "5.057", "目標範囲内", "rgb(22, 163, 74)"], [2, "5.397", "目標範囲内", "rgb(22, 163, 74)"], [1, "9.47", "許容範囲内", "rgb(217, 119, 6)"], [0, "14.88", "許容値超過", "rgb(220, 38, 38)"]]) {
+			await control.locator(".mle-sim-preset").nth(index).click();
+			await expect(level).toHaveText(text);
+			await expect(result(sim)).toContainText(value);
+			await expect(result(sim)).toHaveCSS("color", color);
+			await expect(marker).toHaveCSS("fill", color);
+		}
+		await expect(sim.locator(".mle-sim-problems")).toHaveCount(0);
 
 		// Without the new settings: as before.
 		await openNote(page, obsidian, only("formula: x\nvariables: {x: {min: 0, max: 9, default: 1, presets: [1, 2]}}"));
@@ -922,7 +951,7 @@ test.describe("making and editing", () => {
 		await openNote(page, obsidian, only(yaml));
 		await sims(page).first().locator(".mle-sim-edit").click();
 		const modal = editor(page);
-		await expect(modal.locator(".mle-sim-editor-unknown")).toContainText("future");
+		await expect(modal.locator(".mle-sim-problems")).toContainText("future");
 		await modal.locator("tbody[data-variable='a'] tr").first().locator("input").nth(4).fill("4");
 		await modal.locator(".mle-sim-save").click();
 		await expect(modal).toHaveCount(0);
@@ -1331,7 +1360,7 @@ test.describe("working with an AI", () => {
 		await expect(area(page)).toHaveValue(bad);
 		await notice(page, "1 件の誤りがあります");
 		await expect(editor(page).locator(".mle-sim-preview .mle-sim-problems")).toContainText("2 行目: 数式で使われている変数が定義されていません: z");
-		await expect(editor(page).locator(".mle-sim-editor-unknown")).toContainText("graph3d");
+		await expect(editor(page).locator(".mle-sim-problems")).toContainText("graph3d");
 
 		await press(page, "fix");
 		await expect(dialog(page)).toContainText("修正・改善したい内容");

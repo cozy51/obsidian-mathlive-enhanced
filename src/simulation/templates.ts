@@ -532,6 +532,29 @@ variables:
     default: 500
     step: 10
     unit: mm
+  delta_allow:
+    label: {{許容たわみ|Allowed deflection}}
+    min: 1
+    max: 20
+    default: 5
+    step: 0.5
+    unit: mm
+
+limits:
+  - label: {{許容値|Allowed}}
+    value: delta_allow
+    color: "#DC2626"
+    fill: below
+
+levels:
+  - label: {{目標範囲内|On target}}
+    max: delta_allow*0.5
+    color: "#16A34A"
+  - label: {{許容範囲内|Within the allowed value}}
+    max: delta_allow
+    color: "#D97706"
+  - label: {{許容値超過|Above the allowed value}}
+    color: "#DC2626"
 
 graph:
   x: x

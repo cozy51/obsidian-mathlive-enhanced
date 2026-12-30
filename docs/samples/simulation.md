@@ -179,6 +179,91 @@ display:
   thousandsSeparator: true
 ```
 
+## プリセットの名称と計算結果の判定
+
+材質のボタンを押すと、次のように変わります。
+
+| 材質 | 結果 | 判定名 | 結果とマーカーの色 |
+| --- | --- | --- | --- |
+| 鋼 206 / ステンレス 193 | 5.057 / 5.397 mm | 目標範囲内 | 緑 |
+| チタン 110 | 9.47 mm | 許容範囲内 | オレンジ |
+| アルミ 70 | 14.88 mm | 許容値超過 | 赤 |
+
+```simulation
+title: 動作確認：プリセットの名称と判定
+description: 材質を選ぶと、判定名・結果の色・グラフの現在値マーカーが一緒に変わる
+formula: F*L^3/(3*E*1000*I)
+label: 先端のたわみ
+unit: mm
+
+variables:
+  E:
+    label: 縦弾性係数
+    min: 10
+    max: 250
+    default: 206
+    step: 1
+    unit: GPa
+    presets:
+      - value: 70
+        label: アルミ
+      - value: 110
+        label: チタン
+      - value: 193
+        label: ステンレス
+      - value: 206
+        label: 鋼
+  L:
+    label: 長さ
+    min: 100
+    max: 1000
+    default: 500
+    step: 10
+    unit: mm
+  F:
+    label: 荷重
+    min: 0
+    max: 1000
+    default: 500
+    step: 10
+    unit: "N"
+  I:
+    label: 断面二次モーメント
+    min: 1000
+    max: 100000
+    default: 20000
+    step: 1000
+    unit: mm^4
+  delta_allow:
+    label: 許容たわみ
+    min: 1
+    max: 30
+    default: 12
+    step: 0.5
+    unit: mm
+
+limits:
+  - label: 許容値
+    value: delta_allow
+    color: "#DC2626"
+    fill: below
+
+levels:
+  - label: 目標範囲内
+    max: delta_allow*0.5
+    color: "#16A34A"
+  - label: 許容範囲内
+    max: delta_allow
+    color: "#D97706"
+  - label: 許容値超過
+    color: "#DC2626"
+
+graph:
+  x: L
+  xLabel: 長さ
+  yLabel: たわみ
+```
+
 ## 減衰振動
 
 ```simulation

@@ -340,7 +340,10 @@ export class SimulationView {
 		const control: Control = { variable, slider: null, input: null, output: null, name: null, presets: [] };
 		if (variable.presetLabels.some(Boolean)) {
 			value.addClass("has-names");
-			control.name = value.createSpan({ cls: "mle-sim-preset-name" });
+			// Full-width letters take twice the room.
+			const width = (text: string) => Array.from(text).reduce((sum, letter) => sum + (letter > "\u2e7f" ? 2 : 1), 0);
+			const longest = variable.presetLabels.reduce((a, b) => (width(b) > width(a) ? b : a));
+			control.name = value.createSpan({ cls: "mle-sim-preset-name", attr: { "data-longest": longest } }).createSpan();
 		}
 		if (variable.control === "slider") {
 			control.output = value.createSpan({ cls: "mle-sim-output" });
@@ -804,7 +807,6 @@ export class SimulationView {
 			const label = name ? model.presetLabel(variable.name) : "";
 			if (name && name.textContent !== label) {
 				name.setText(label);
-				name.setAttr("title", label);
 			}
 			if (slider) {
 				slider.value = String(Math.round(model.position(variable.name) * Number(slider.max)));
@@ -837,9 +839,11 @@ export class SimulationView {
 			if (cell.level) {
 				const known = level === "unknown" ? null : level;
 				setCell(cell.level, level === "unknown" ? t("sim.levelUnknown") : (level?.label ?? ""));
+				// Without a colour of its own a judged result is plain: the usual green would say that all is well.
+				cell.value.addClass("has-level");
+				cell.level.toggleClass("has-level", Boolean(known?.color));
 				for (const el of [cell.value, cell.level]) {
-					el.toggleClass("has-level", Boolean(known?.color));
-					el.style.setProperty("--mle-sim-level", known?.color || null);
+					el.style.setProperty("--mle-sim-level", known?.color || "var(--text-normal)");
 				}
 			}
 			const share = (value: number) => (Number.isFinite(value) ? percentText(value) : "—");
