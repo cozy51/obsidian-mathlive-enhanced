@@ -16,6 +16,7 @@ import {
 	DISPLAY_KEYS,
 	isColor,
 	LIMITS,
+	LIMIT_FILLS,
 	LINE_STYLES,
 	parseSimulation,
 	SERIES_TYPES,
@@ -776,6 +777,7 @@ export class SimulationEditorModal extends Modal {
 			);
 			this.choice(row, t("sim.editor.lineStyle"), [...path, "lineStyle"], LINE_STYLES.map((style) => [style, t(`sim.line.${style}` as MessageKey)]), "dashed");
 			this.colorField(row, path, LIMIT_COLOR);
+			this.choice(row, t("sim.editor.limitFill"), [...path, "fill"], LIMIT_FILLS.map((fill) => [fill, t(`sim.fill.${fill}` as MessageKey)]), "none");
 		});
 		if (limits.length < LIMITS.limits) {
 			this.addButton(body, t("sim.editor.addLimit"), "mle-sim-add-limit", () => {

@@ -1687,6 +1687,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   --mle-sim-series-8: #ec4647;
   --mle-sim-result: #00692a;
   --mle-sim-limit: #dc2626;
+  --mle-sim-allowed: #16a34a;
   --mle-sim-fill-color: var(--mle-sim-series-1);
   /* Soft lines and surfaces from the text's own colour: a theme's border colour may be black. */
   --mle-sim-hairline: rgba(var(--mono-rgb-100, 128, 128, 128), 0.1);
@@ -1711,6 +1712,7 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   --mle-sim-series-8: #eb6263;
   --mle-sim-result: #4cc97c;
   --mle-sim-limit: #f87171;
+  --mle-sim-allowed: #4ade80;
   --mle-sim-soft: rgba(var(--mono-rgb-100, 128, 128, 128), 0.08);
   --mle-sim-soft-hover: rgba(var(--mono-rgb-100, 128, 128, 128), 0.14);
 }
@@ -2460,6 +2462,12 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
 .mle-sim-reference-text {
   fill: var(--text-muted);
   font-size: 12px;
+}
+
+.mle-sim-allowed {
+  fill: var(--mle-sim-allowed);
+  fill-opacity: 0.15;
+  pointer-events: none;
 }
 
 .mle-sim-limit-line {

@@ -68,7 +68,7 @@
 | `value` | 数式 | **必須** | 基準値。数値・定数(e, pi)・変数を使った数式 |
 | `label` | 文字 | なし | 基準値の名前 |
 
-### limits: 許容値・規格値(グラフの水平線)
+### limits: 許容値・規格値(グラフの水平線と許容範囲)
 
 | 項目 | 型・使える値 | 省略時 | 内容 |
 | --- | --- | --- | --- |
@@ -77,6 +77,14 @@
 | `color` | 色 | 赤 | 線の色。"#009688" のように必ず引用符で囲む |
 | `lineStyle` | `solid` / `dashed` / `dotted` | `dashed` | 実線・破線・点線 |
 | `lineWidth` | 数値 (0.5〜8) | `2` | 線の太さ |
+| `fill` | `none` / `below` / `above` | `none` | 許容範囲の塗りつぶし。`below` は線より下、`above` は線より上を許容範囲とし、すべてを同時に満たす範囲だけを薄い緑で塗る。`none` は線だけ |
+
+- 上限規制: `- {label: 許容上限, value: 0.5, fill: below}` は 0.5 以下を塗る。
+- 下限規制: `- {label: 必要安全率, value: 1.5, fill: above}` は 1.5 以上を塗る。
+- 上下限規制: `- {label: 許容上限, value: 10.2, fill: below}` と `- {label: 許容下限, value: 9.8, fill: above}` を並べると、9.8〜10.2 だけを塗る。
+- 許容値と目標値の併用: `- {label: 許容たわみ量, value: delta_allow, fill: below}` と `- {label: 設計目標値, value: delta_allow*0.5, color: "#16A34A"}` では、目標値は線だけになる。
+- `below` が複数なら最も小さい値以下、`above` が複数なら最も大きい値以上になる。下限が上限より大きいとき、または計算できない条件があるときは塗らずに警告を出す。
+- `fill` を省略すると水平線だけになる。
 
 ### graph: グラフ
 
@@ -335,7 +343,7 @@ animation:
 
 ```yaml
 title: 丸棒の引張応力と許容応力
-description: 規格の直径から選び、引張応力が許容応力の線より下になる太さを探す
+description: 規格の直径から選び、引張応力が許容範囲(緑)に入る太さを探す
 formula: sigma = F*1000/(pi/4*d^2)
 label: 引張応力
 unit: MPa
@@ -378,6 +386,7 @@ limits:
   - label: 許容応力
     value: sigma_y/S
     color: "#DC2626"
+    fill: below
 
 graph:
   x: d
