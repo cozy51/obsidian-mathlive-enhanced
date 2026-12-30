@@ -1,9 +1,12 @@
 import type { MessageKey } from "./en";
+import { simJa } from "./sim-ja";
 
 // 日本語リソース。キーは en.ts と同じものをすべて持つ(足りないと型エラーになる)。
 // 数式記号・LaTeX コマンドは翻訳しない。
 
 export const ja: Record<MessageKey, string> = {
+	...simJa,
+
 	// コマンド(コマンドパレット。ホットキーは 設定 → ホットキー で割り当て)
 	"command.insert": "数式を挿入",
 	"command.insertInline": "インライン数式を挿入",

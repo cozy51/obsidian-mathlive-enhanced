@@ -20,7 +20,12 @@
 import { parseUnit, UnitError } from "./units";
 import type { Quantity } from "./mathjs";
 
-export type FunctionName = "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "log10" | "ln" | "log" | "exp" | "min" | "max" | "sqrt" | "root" | "abs";
+export type FunctionName = "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "log10" | "ln" | "log" | "exp" | "min" | "max" | "sqrt" | "root" | "abs" | ExtendedFunctionName;
+
+// Read only in the extended syntax (simulations, see ParserOptions).
+export type ExtendedFunctionName = "floor" | "ceil" | "round" | "sinh" | "cosh" | "tanh" | "log2" | "cbrt" | "sign" | "mod" | "atan2" | "factorial";
+
+export type CompareOp = "<" | "<=" | ">" | ">=" | "==" | "!=";
 
 export type Expr =
 	| { type: "num"; value: number }
@@ -29,7 +34,12 @@ export type Expr =
 	| { type: "unit"; value: Quantity; text: string }
 	| { type: "neg"; arg: Expr }
 	| { type: "bin"; op: "+" | "-" | "*" | "/" | "^"; left: Expr; right: Expr }
-	| { type: "call"; fn: FunctionName; args: Expr[] };
+	| { type: "call"; fn: FunctionName; args: Expr[] }
+	// The extended syntax only: conditions, piecewise values, sums, integrals and derivatives.
+	| { type: "cmp"; op: CompareOp; left: Expr; right: Expr }
+	| { type: "logic"; op: "and" | "or" | "not"; args: Expr[] }
+	| { type: "if"; test: Expr; then: Expr; else: Expr | null }
+	| { type: "bound"; kind: "sum" | "integral" | "diff"; name: string; latex: string; body: Expr; from?: Expr; to?: Expr };
 
 // Why a formula can't be calculated. `code` picks the message (calc.issue.<code>).
 export type IssueCode =
@@ -91,7 +101,7 @@ type Token =
 	| { t: "char"; v: string; s: number; e: number }
 	| { t: "begin" | "end"; v: string; s: number; e: number };
 
-const GREEK: Record<string, string> = {
+export const GREEK: Record<string, string> = {
 	alpha: "α",
 	beta: "β",
 	gamma: "γ",
@@ -153,6 +163,31 @@ const FUNCTIONS: Record<string, FunctionName> = {
 	abs: "abs",
 	sqrt: "sqrt",
 };
+
+// Functions, brackets and relations of the extended syntax. Without it they are reported as before.
+const EXTENDED_FUNCTIONS: Record<string, FunctionName> = {
+	floor: "floor",
+	ceil: "ceil",
+	round: "round",
+	sinh: "sinh",
+	cosh: "cosh",
+	tanh: "tanh",
+	cbrt: "cbrt",
+	sign: "sign",
+	sgn: "sign",
+	mod: "mod",
+	atan2: "atan2",
+	log2: "log2",
+};
+const SEVERAL_ARGUMENTS = new Set<FunctionName>(["min", "max", "mod", "atan2"]);
+const RELATIONS: Record<string, CompareOp> = { "<": "<", ">": ">", "=": "==", lt: "<", le: "<=", leq: "<=", leqslant: "<=", gt: ">", ge: ">=", geq: ">=", geqslant: ">=", ne: "!=", neq: "!=" };
+const ENDS_FACTOR = new Set(["rfloor", "rceil", "land", "wedge", "lor", "vee", "text", ...Object.keys(RELATIONS)]);
+
+export interface ParserOptions {
+	// Also read floor/ceiling, piecewise definitions, sums, definite integrals and derivatives, and
+	// never read \mathrm{…} as a unit. For simulations, which calculate with plain numbers.
+	extended?: boolean;
+}
 
 const INVERSE: Partial<Record<FunctionName, FunctionName>> = { sin: "asin", cos: "acos", tan: "atan" };
 
@@ -245,6 +280,8 @@ const UNSUPPORTED: Record<string, string> = {
 
 const MATRIX_ENVS = new Set(["matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix", "smallmatrix", "cases", "array", "dcases"]);
 
+const CASES_ENVS = new Set(["cases", "dcases"]);
+
 const ACCENTS: Record<string, string> = { bar: "\u0304", overline: "\u0305", hat: "\u0302", widehat: "\u0302", dot: "\u0307", ddot: "\u0308", tilde: "\u0303", widetilde: "\u0303" };
 
 function readBraced(source: string, open: number): number {
@@ -271,9 +308,16 @@ function readBraced(source: string, open: number): number {
 export function tokenize(source: string): Token[] {
 	const tokens: Token[] = [];
 	let index = 0;
+	// "&" separates value and condition in \begin{cases}; everywhere else it is layout.
+	let cases = 0;
 	while (index < source.length) {
 		const char = source[index];
 		const start = index;
+		if (char === "&" && cases > 0) {
+			tokens.push({ t: "char", v: "&", s: start, e: index + 1 });
+			index += 1;
+			continue;
+		}
 		if (/\s/.test(char) || char === "&" || char === "~") {
 			index += 1;
 			continue;
@@ -335,6 +379,9 @@ export function tokenize(source: string): Token[] {
 						fail("incomplete");
 					}
 					tokens.push({ t: name, v: source.slice(index + 1, close - 1).trim(), s: start, e: close });
+					if (CASES_ENVS.has(tokens[tokens.length - 1].v)) {
+						cases += name === "begin" ? 1 : -1;
+					}
 					index = close;
 					// Arguments of array environments ({cc}) are layout only.
 					if (source[index] === "{" && name === "begin") {
@@ -578,8 +625,8 @@ function parseStatement(tokens: Token[], latex: string, source: string): Stateme
 	}
 }
 
-export function parseExpression(tokens: Token[], latex: string): Expr {
-	const parser = new Parser(tokens, latex);
+export function parseExpression(tokens: Token[], latex: string, options: ParserOptions = {}): Expr {
+	const parser = new Parser(tokens, latex, options.extended ?? false);
 	const expr = parser.expression();
 	parser.expectEnd();
 	return expr;
@@ -607,7 +654,8 @@ class Parser {
 
 	constructor(
 		private readonly tokens: Token[],
-		private readonly source: string
+		private readonly source: string,
+		private readonly extended = false
 	) {}
 
 	private peek(offset = 0): Token | undefined {
@@ -696,7 +744,10 @@ class Parser {
 			return token.v in GREEK || token.v in ACCENTS;
 		}
 		if (token.t === "styled") {
-			const content = styledText(token.v);
+			const content = styledText(token.v, this.extended);
+			if (this.extended) {
+				return content !== "" && !FUNCTIONS[content] && !EXTENDED_FUNCTIONS[content] && content !== "e";
+			}
 			return content !== "" && !FUNCTIONS[content] && content !== "e" && !(token.style === "mathrm" && looksLikeUnit(token.v));
 		}
 		return false;
@@ -758,6 +809,9 @@ class Parser {
 			case "styled":
 				return true;
 			case "cmd":
+				if (this.extended && ENDS_FACTOR.has(token.v)) {
+					return false;
+				}
 				if (stopAtFunction && (FUNCTIONS[token.v] || token.v === "sqrt")) {
 					return false;
 				}
@@ -820,6 +874,9 @@ class Parser {
 	}
 
 	private degrees(base: Expr): Expr {
+		if (this.extended) {
+			return { type: "bin", op: "*", left: base, right: { type: "bin", op: "/", left: { type: "const", name: "pi" }, right: { type: "num", value: 180 } } };
+		}
 		const unit = parseUnit("deg");
 		return { type: "bin", op: "*", left: base, right: { type: "unit", value: unit as Quantity, text: "deg" } };
 	}
@@ -859,6 +916,11 @@ class Parser {
 				continue;
 			}
 			if (this.isChar(token, "!")) {
+				if (this.extended) {
+					this.index += 1;
+					expr = { type: "call", fn: "factorial", args: [expr] };
+					continue;
+				}
 				fail("unsupported", { detail: "factorial" });
 			}
 			if (token?.t === "cmd" && token.v === "degree") {
@@ -908,6 +970,9 @@ class Parser {
 			case "styled":
 				return this.styled();
 			case "begin":
+				if (this.extended && CASES_ENVS.has(token.v)) {
+					return this.piecewise();
+				}
 				fail(MATRIX_ENVS.has(token.v) ? "unsupported" : "syntax", { detail: MATRIX_ENVS.has(token.v) ? "matrix" : token.v });
 				break;
 			case "end":
@@ -950,6 +1015,10 @@ class Parser {
 		}
 		if (name === "frac" || name === "dfrac" || name === "tfrac" || name === "cfrac") {
 			this.index += 1;
+			const variable = this.extended ? this.derivativeVariable() : null;
+			if (variable) {
+				return { type: "bound", kind: "diff", name: variable.name, latex: variable.latex, body: this.implicitProduct() };
+			}
 			const numerator = this.argument();
 			const denominator = this.argument();
 			return { type: "bin", op: "/", left: numerator, right: denominator };
@@ -971,8 +1040,237 @@ class Parser {
 			this.index += 1;
 			fail("syntax", { detail: "°" });
 		}
+		if (this.extended) {
+			const extended = this.extendedCommand(name);
+			if (extended) {
+				return extended;
+			}
+		}
 		this.checkSupported(name);
 		fail("unknownCommand", { detail: `\\${name}` });
+	}
+
+	// ---- the extended syntax
+
+	private extendedCommand(name: string): Expr | null {
+		if (EXTENDED_FUNCTIONS[name]) {
+			this.index += 1;
+			return this.functionCall(EXTENDED_FUNCTIONS[name]);
+		}
+		if (name === "lfloor" || name === "lceil") {
+			this.index += 1;
+			const arg = this.expression();
+			const close = this.peek();
+			if (!close) {
+				fail("incomplete");
+			}
+			if (close.t !== "cmd" || close.v !== (name === "lfloor" ? "rfloor" : "rceil")) {
+				this.unexpected(close);
+			}
+			this.index += 1;
+			return { type: "call", fn: name === "lfloor" ? "floor" : "ceil", args: [arg] };
+		}
+		if (name === "sum") {
+			this.index += 1;
+			const { variable, from, to } = this.sumLimits();
+			return { type: "bound", kind: "sum", name: variable.name, latex: variable.latex, from, to, body: this.term() };
+		}
+		if (name === "int") {
+			this.index += 1;
+			return this.definiteIntegral();
+		}
+		return null;
+	}
+
+	private isDifferential(token: Token | undefined): boolean {
+		return (token?.t === "letter" && token.v === "d") || (token?.t === "styled" && token.v.trim() === "d");
+	}
+
+	// After \frac: "{d}{dx}" (the index moves past it), or null for an ordinary fraction.
+	private derivativeVariable(): { name: string; latex: string } | null {
+		if (!this.isChar(this.peek(), "{") || !this.isDifferential(this.peek(1)) || !this.isChar(this.peek(2), "}") || !this.isChar(this.peek(3), "{") || !this.isDifferential(this.peek(4))) {
+			return null;
+		}
+		const start = this.index;
+		this.index += 5;
+		const token = this.peek();
+		if (token && this.startsIdentifier(token)) {
+			const variable = this.identifier();
+			if (variable.type === "var" && this.isChar(this.peek(), "}")) {
+				this.index += 1;
+				return variable;
+			}
+		}
+		this.index = start;
+		return null;
+	}
+
+	private sumLimits(): { variable: { name: string; latex: string }; from: Expr; to: Expr } {
+		let variable: { name: string; latex: string } | null = null;
+		let from: Expr | null = null;
+		let to: Expr | null = null;
+		for (let round = 0; round < 2; round += 1) {
+			if (this.isChar(this.peek(), "_")) {
+				this.index += 1;
+				this.expectChar("{");
+				const token = this.peek();
+				if (!token || !this.startsIdentifier(token)) {
+					fail("incomplete");
+				}
+				const name = this.identifier();
+				if (name.type === "var") {
+					variable = name;
+				}
+				this.expectChar("=");
+				from = this.expression();
+				this.expectChar("}");
+			} else if (this.isChar(this.peek(), "^")) {
+				this.index += 1;
+				to = this.script();
+			}
+		}
+		if (!variable || !from || !to) {
+			fail("incomplete");
+		}
+		return { variable, from, to };
+	}
+
+	// \int_a^b f \,dx: the integrand ends at the "d" of the differential.
+	private definiteIntegral(): Expr {
+		let from: Expr | null = null;
+		let to: Expr | null = null;
+		for (let round = 0; round < 2; round += 1) {
+			if (this.isChar(this.peek(), "_")) {
+				this.index += 1;
+				from = this.script();
+			} else if (this.isChar(this.peek(), "^")) {
+				this.index += 1;
+				to = this.script();
+			}
+		}
+		if (!from || !to) {
+			fail("unsupported", { detail: "integral" });
+		}
+		let depth = 0;
+		let end = -1;
+		for (let at = this.index; at < this.tokens.length; at += 1) {
+			const token = this.tokens[at];
+			if (isOpen(token) || token.t === "begin") {
+				depth += 1;
+			} else if (isClose(token) || token.t === "end") {
+				depth -= 1;
+				if (depth < 0) {
+					break;
+				}
+			}
+			const following = this.tokens[at + 1];
+			if (depth === 0 && at > this.index && this.isDifferential(token) && following && this.startsIdentifier(following)) {
+				end = at;
+				if (token.t === "styled") {
+					break;
+				}
+			}
+		}
+		if (end < 0) {
+			fail("incomplete");
+		}
+		const body = parseExpression(this.tokens.slice(this.index, end), this.source, { extended: true });
+		this.index = end + 1;
+		const variable = this.identifier();
+		if (variable.type !== "var") {
+			fail("incomplete");
+		}
+		return { type: "bound", kind: "integral", name: variable.name, latex: variable.latex, from, to, body };
+	}
+
+	// \begin{cases} value & condition \\ value & \text{otherwise} \end{cases}
+	private piecewise(): Expr {
+		this.index += 1;
+		const rows: { value: Expr; test: Expr | null }[] = [];
+		for (;;) {
+			const value = this.expression();
+			let test: Expr | null = null;
+			if (this.isChar(this.peek(), "&") || this.isChar(this.peek(), ",")) {
+				while (this.isChar(this.peek(), "&") || this.isChar(this.peek(), ",")) {
+					this.index += 1;
+				}
+				const word = this.peek();
+				if (word?.t === "styled" && /^\s*(?:if|when|for|の?とき)\s*$/.test(word.v)) {
+					this.index += 1;
+				}
+				const next = this.peek();
+				if (next?.t === "styled" && /^\s*(?:otherwise|else|それ以外|その他)\s*$/.test(next.v)) {
+					this.index += 1;
+				} else if (next && !this.isChar(next, "\\\\") && next.t !== "end") {
+					test = this.condition();
+				}
+			}
+			rows.push({ value, test });
+			const token = this.peek();
+			if (this.isChar(token, "\\\\")) {
+				this.index += 1;
+				if (this.peek()?.t !== "end") {
+					continue;
+				}
+			}
+			const end = this.peek();
+			if (!end) {
+				fail("incomplete");
+			}
+			if (end.t !== "end") {
+				this.unexpected(end);
+			}
+			this.index += 1;
+			break;
+		}
+		let result: Expr | null = null;
+		for (const row of rows.reverse()) {
+			result = row.test ? { type: "if", test: row.test, then: row.value, else: result } : row.value;
+		}
+		return result as Expr;
+	}
+
+	private relation(): CompareOp | null {
+		const token = this.peek();
+		return token && (token.t === "char" || token.t === "cmd") ? (RELATIONS[token.v] ?? null) : null;
+	}
+
+	condition(): Expr {
+		let left = this.conjunction();
+		while (this.peek()?.t === "cmd" && /^(?:lor|vee)$/.test((this.peek() as Token).v)) {
+			this.index += 1;
+			left = { type: "logic", op: "or", args: [left, this.conjunction()] };
+		}
+		return left;
+	}
+
+	private conjunction(): Expr {
+		let left = this.comparison();
+		for (;;) {
+			const token = this.peek();
+			if (!this.isChar(token, ",") && !(token?.t === "cmd" && (token.v === "land" || token.v === "wedge"))) {
+				return left;
+			}
+			this.index += 1;
+			left = { type: "logic", op: "and", args: [left, this.comparison()] };
+		}
+	}
+
+	// a < b, or a chain: a < b ≤ c.
+	private comparison(): Expr {
+		let left = this.expression();
+		let result: Expr | null = null;
+		for (let op = this.relation(); op; op = this.relation()) {
+			this.index += 1;
+			const right = this.expression();
+			const test: Expr = { type: "cmp", op, left, right };
+			result = result ? { type: "logic", op: "and", args: [result, test] } : test;
+			left = right;
+		}
+		if (!result) {
+			fail("incomplete");
+		}
+		return result;
 	}
 
 	// {…} or a single token, as the arguments of \frac and \sqrt.
@@ -1012,7 +1310,7 @@ class Parser {
 			fail("syntax", { detail: "_" });
 		}
 		let args: Expr[];
-		if (fn === "min" || fn === "max") {
+		if (SEVERAL_ARGUMENTS.has(fn)) {
 			const open = this.peek();
 			if (!this.isChar(open, "(") && !this.isChar(open, "[") && !this.isChar(open, "{")) {
 				fail(open ? "syntax" : "incomplete", { detail: fn });
@@ -1039,6 +1337,9 @@ class Parser {
 				this.unexpected(token);
 			}
 			this.absDepth = saved;
+			if ((fn === "mod" || fn === "atan2") && args.length !== 2) {
+				fail(args.length < 2 ? "incomplete" : "syntax", { detail: fn });
+			}
 		} else {
 			const token = this.peek();
 			if (!token) {
@@ -1063,7 +1364,7 @@ class Parser {
 
 	private styled(): Expr {
 		const token = this.peek() as Token & { t: "styled" };
-		const content = styledText(token.v);
+		const content = styledText(token.v, this.extended);
 		if (token.v.trim() === "e" || content === "e") {
 			this.index += 1;
 			return { type: "var", name: "e", latex: this.text(token) };
@@ -1075,10 +1376,14 @@ class Parser {
 			this.index += 1;
 			return this.functionCall(FUNCTIONS[content]);
 		}
+		if (this.extended && EXTENDED_FUNCTIONS[content]) {
+			this.index += 1;
+			return this.functionCall(EXTENDED_FUNCTIONS[content]);
+		}
 		if (UNSUPPORTED[content]) {
 			fail("unsupported", { detail: UNSUPPORTED[content] });
 		}
-		if (token.style === "mathrm" && looksLikeUnit(token.v)) {
+		if (!this.extended && token.style === "mathrm" && looksLikeUnit(token.v)) {
 			this.index += 1;
 			const text = styledUnitText(token.v);
 			const value = parseUnit(text);
@@ -1135,7 +1440,7 @@ class Parser {
 			return token.v;
 		}
 		if (token.t === "styled") {
-			return styledText(token.v);
+			return styledText(token.v, this.extended);
 		}
 		if (token.t === "cmd" && token.v in GREEK) {
 			return GREEK[token.v];
@@ -1169,7 +1474,7 @@ class Parser {
 			return token.v;
 		}
 		if (token.t === "styled") {
-			return styledText(token.v);
+			return styledText(token.v, this.extended);
 		}
 		if (token.t === "cmd") {
 			return GREEK[token.v] ?? token.v;
@@ -1195,7 +1500,7 @@ class Parser {
 			if (inner.t === "cmd") {
 				text += GREEK[inner.v] ?? inner.v;
 			} else if (inner.t === "styled") {
-				text += styledText(inner.v);
+				text += styledText(inner.v, this.extended);
 			} else {
 				text += inner.v;
 			}
@@ -1212,10 +1517,10 @@ function isMinusOne(expr: Expr): boolean {
 }
 
 // The text of \mathrm{…}: letters and digits only, Greek letters as characters.
-function styledText(content: string): string {
-	return content
-		.replace(/\\([A-Za-z]+)/g, (match, name: string) => GREEK[name] ?? "")
-		.replace(/[^A-Za-z0-9α-ωΑ-Ωϵϑϱςϕ]/g, "");
+// `anyLetter`: letters of every script stay (the extended syntax: names such as 荷重).
+function styledText(content: string, anyLetter = false): string {
+	const text = content.replace(/\\([A-Za-z]+)/g, (match, name: string) => GREEK[name] ?? "");
+	return anyLetter ? text.replace(/[^\p{L}\p{N}]/gu, "") : text.replace(/[^A-Za-z0-9α-ωΑ-Ωϵϑϱςϕ]/g, "");
 }
 
 function styledUnitText(content: string): string {

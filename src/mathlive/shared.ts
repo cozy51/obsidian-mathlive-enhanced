@@ -519,6 +519,53 @@ export function createMathfield(config: MathfieldConfig): MathfieldElement {
 	return mfe;
 }
 
+// A formula drawn by MathLive for reading only: no caret, keyboard or menu. `set` changes it in
+// place, cheaply enough for a slider. Until MathLive has loaded the LaTeX stands in.
+export interface StaticMath {
+	el: HTMLElement;
+	set(latex: string): void;
+}
+
+export function createStaticMath(parent: HTMLElement, cls = ""): StaticMath {
+	const el = parent.createDiv({ cls: `mle-static-math ${cls}`.trim() });
+	let latex = "";
+	let mfe: MathfieldElement | null = null;
+	const build = () => {
+		if (!mathfieldElementCtor || mfe) {
+			return;
+		}
+		el.empty();
+		const field = new mathfieldElementCtor();
+		field.addClass("mle-field");
+		field.readOnly = true;
+		field.tabIndex = -1;
+		field.mathVirtualKeyboardPolicy = "manual";
+		field.value = latex;
+		field.addEventListener("mount", () => styleMathfieldInPopout(field));
+		el.appendChild(field);
+		mfe = field;
+	};
+	if (mathfieldElementCtor) {
+		build();
+	} else {
+		void ensureMathfieldElementRegistered().then(build, () => undefined);
+	}
+	return {
+		el,
+		set(next: string) {
+			if (next === latex) {
+				return;
+			}
+			latex = next;
+			if (mfe) {
+				mfe.setValue(next, { silenceNotifications: true });
+			} else {
+				el.setText(next);
+			}
+		},
+	};
+}
+
 // MathLive puts an open ☰ or right-click menu inside a clear layer over the window, and removes
 // both when the menu closes. A click on that layer is how MathLive itself closes the menu.
 // Returns whether a menu was open.

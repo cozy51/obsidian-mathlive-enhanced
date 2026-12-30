@@ -26,6 +26,13 @@ const mathjsNotice = fs
   .split(/\r?\n/)
   .join("\n * ");
 
+// The yaml package's license (ISC), which its files don't carry themselves.
+const yamlNotice = fs
+  .readFileSync(require("path").join(__dirname, "node_modules/yaml/LICENSE"), "utf8")
+  .trim()
+  .split(/\r?\n/)
+  .join("\n * ");
+
 module.exports = {
         devtool: false,
     entry: "./src/main.ts",
@@ -57,7 +64,7 @@ module.exports = {
     },
     plugins: [
       new webpack.BannerPlugin({
-        banner: `/*!\n * ${mathjsNotice}\n */`,
+        banner: `/*!\n * ${mathjsNotice}\n */\n/*!\n * yaml\n * ${yamlNotice}\n */`,
         raw: true,
       }),
       new webpack.DefinePlugin({

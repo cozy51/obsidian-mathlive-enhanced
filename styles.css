@@ -1619,3 +1619,1026 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
     background: transparent;
   }
 }
+
+/* ------------------------------------------------------------------ simulations */
+
+/* Obsidian's own colours, spacing and controls; the only colours of its own are the curves'. The
+   series colours are told apart by people with colour-vision deficiencies too, and every curve also
+   has a name in the legend. */
+.mle-sim {
+  --mle-sim-series-1: #257de0;
+  --mle-sim-series-2: #f47230;
+  --mle-sim-series-3: #00b894;
+  --mle-sim-series-4: #f2a600;
+  --mle-sim-series-5: #ee7fac;
+  --mle-sim-series-6: #008a17;
+  --mle-sim-series-7: #6a4ce2;
+  --mle-sim-series-8: #ec4647;
+  container: mle-sim / inline-size;
+  position: relative;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-medium, 15px);
+  line-height: var(--line-height-normal, 1.5);
+}
+
+.theme-dark .mle-sim {
+  --mle-sim-series-1: #338ced;
+  --mle-sim-series-2: #e76624;
+  --mle-sim-series-3: #00a888;
+  --mle-sim-series-4: #d28e05;
+  --mle-sim-series-5: #e24d8b;
+  --mle-sim-series-6: #0aac23;
+  --mle-sim-series-7: #9887ef;
+  --mle-sim-series-8: #eb6263;
+}
+
+.mle-sim-block {
+  margin: var(--p-spacing, 1rem) 0;
+  padding: var(--size-4-3, 12px) var(--size-4-4, 16px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-primary);
+}
+
+/* Live Preview: the simulation has its own frame, and its pencil and menu stand clear of
+   Obsidian's "edit this block" button. */
+.markdown-source-view.mod-cm6 .cm-content > .cm-preview-code-block.cm-lang-simulation,
+.markdown-source-view.mod-cm6 .cm-content > .cm-preview-code-block.cm-lang-simulation:hover {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cm-lang-simulation .mle-sim-block {
+  margin: 0;
+}
+
+.cm-lang-simulation .mle-sim-header {
+  padding-inline-end: 34px;
+}
+
+.cm-preview-code-block.cm-lang-simulation > .embed-actions {
+  top: 12px;
+  inset-inline-end: 12px;
+}
+
+.mle-sim .clickable-icon[disabled] {
+  opacity: 0.35;
+}
+
+.mle-sim-header {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1, 4px);
+  min-height: 28px;
+}
+
+.mle-sim-fold svg {
+  transition: transform 120ms;
+}
+
+.mle-sim.is-collapsed .mle-sim-fold svg {
+  transform: rotate(-90deg);
+}
+
+.mle-sim.is-collapsed .mle-sim-body {
+  display: none;
+}
+
+.mle-sim-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--font-semibold, 600);
+  font-size: 1.1em;
+  overflow-wrap: anywhere;
+}
+
+.mle-sim-actions {
+  display: flex;
+  flex: none;
+}
+
+.mle-sim-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3, 12px);
+  margin-top: var(--size-4-1, 4px);
+}
+
+.mle-sim-description {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  white-space: pre-wrap;
+}
+
+/* What is wrong with a definition */
+.mle-sim-problems {
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border-inline-start: 3px solid var(--text-warning, var(--color-orange));
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-problems.is-error {
+  border-color: var(--text-error, var(--color-red));
+}
+
+.mle-sim-problems-title {
+  color: var(--text-error, var(--color-red));
+  font-weight: var(--font-semibold, 600);
+}
+
+.mle-sim .mle-sim-problems ul {
+  margin: 0;
+  padding-inline-start: 1.4em;
+}
+
+/* Formulas */
+.mle-sim-formulas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+}
+
+.mle-sim-formula-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-formula-math {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.35em;
+}
+
+.mle-sim-formula-issue {
+  color: var(--text-error, var(--color-red));
+  font-size: var(--font-ui-small);
+}
+
+.mle-static-math {
+  /* Contains MathLive's absolutely positioned parts, which would widen what is around it. */
+  position: relative;
+  max-width: 100%;
+  overflow: auto hidden;
+}
+
+.mle-static-math .mle-field {
+  display: inline-block;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.2em;
+  pointer-events: none;
+}
+
+.mle-static-math .mle-field::part(virtual-keyboard-toggle),
+.mle-static-math .mle-field::part(menu-toggle) {
+  display: none;
+}
+
+.mle-static-math .mle-field::part(container) {
+  padding: 2px 0;
+}
+
+.mle-sim-substitution {
+  color: var(--text-muted);
+}
+
+/* Controls and results beside the graph, or above it when there is little room */
+.mle-sim-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-4, 16px);
+}
+
+.mle-sim-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3, 12px);
+  min-width: 0;
+}
+
+.mle-sim-graph-pane {
+  min-width: 0;
+}
+
+@container mle-sim (min-width: 760px) {
+  .mle-sim-main.has-side.has-graph {
+    flex-direction: row;
+  }
+
+  .mle-sim-main.has-side.has-graph .mle-sim-side {
+    flex: 0 0 38%;
+  }
+
+  .mle-sim-main.has-side.has-graph .mle-sim-graph-pane {
+    flex: 1 1 0;
+  }
+}
+
+.mle-sim-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3, 12px);
+}
+
+@container mle-sim (min-width: 520px) and (max-width: 759px) {
+  .mle-sim-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    column-gap: var(--size-4-5, 20px);
+  }
+}
+
+.mle-sim-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mle-sim-control-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+}
+
+.mle-sim-control-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-symbol {
+  color: var(--text-muted);
+  font-family: KaTeX_Math, "Times New Roman", serif;
+  font-size: 1.15em;
+  font-style: italic;
+}
+
+.mle-sim-badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim-control-value {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mle-sim input.mle-sim-input {
+  width: 7em;
+  height: 26px;
+  padding: 0 6px;
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mle-sim-input.is-invalid,
+.mle-sim-text.is-invalid {
+  border-color: var(--text-error, var(--color-red)) !important;
+}
+
+.mle-sim-unit {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim input.mle-sim-slider {
+  width: 100%;
+  margin: 6px 0;
+  touch-action: pan-y;
+}
+
+.mle-sim-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mle-sim button.mle-sim-preset {
+  height: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.mle-sim button.mle-sim-preset:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.mle-sim button.mle-sim-preset.is-active {
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+.mle-sim-playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.mle-sim-playback .clickable-icon.is-active {
+  background: var(--background-modifier-hover);
+  color: var(--text-accent);
+}
+
+.mle-sim-playback .clickable-icon:not(.is-active).mle-sim-loop {
+  opacity: 0.6;
+}
+
+.mle-sim .mle-sim-select {
+  height: 26px;
+  max-width: 11em;
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim button.mle-sim-reset {
+  height: 26px;
+  margin-inline-start: auto;
+  gap: 5px;
+  padding: 0 10px;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-reset-icon {
+  display: flex;
+  --icon-size: 14px;
+}
+
+/* Results */
+.mle-sim-results {
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+  overflow-x: auto;
+}
+
+.mle-sim-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--size-4-3, 12px);
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-result-label {
+  color: var(--text-muted);
+}
+
+.mle-sim-result-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.mle-sim-result-row.is-main {
+  font-size: var(--font-ui-medium, 15px);
+}
+
+.mle-sim-result-row.is-main .mle-sim-result-value {
+  font-weight: var(--font-semibold, 600);
+  font-size: 1.35em;
+}
+
+.mle-sim-result-value.is-issue {
+  color: var(--text-error, var(--color-red));
+  font-weight: var(--font-normal, 400) !important;
+  font-size: var(--font-ui-small) !important;
+}
+
+.mle-sim .mle-sim-result-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim .mle-sim-result-table :is(th, td) {
+  padding: 3px 0 3px 10px;
+  border: none;
+  background: transparent;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mle-sim .mle-sim-result-table th {
+  color: var(--text-muted);
+  font-weight: var(--font-normal, 400);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim .mle-sim-result-table td:first-child {
+  padding-inline-start: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.mle-sim .mle-sim-result-table .mle-sim-result-label > .mle-sim-swatch {
+  margin-inline-end: 6px;
+}
+
+.mle-sim-result-table tbody .mle-sim-result-value:nth-child(2) {
+  font-weight: var(--font-semibold, 600);
+}
+
+/* The mark of a curve: its colour, and a line, dots or a block like the curve itself */
+.mle-sim-swatch {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 0;
+  border-top: 2.5px solid var(--mle-sim-color);
+  vertical-align: middle;
+}
+
+.mle-sim-swatch.is-dashed {
+  border-top-style: dashed;
+}
+
+.mle-sim-swatch.is-dotted {
+  border-top-style: dotted;
+}
+
+.mle-sim-swatch.is-bar,
+.mle-sim-swatch.is-scatter {
+  width: 9px;
+  height: 9px;
+  margin-inline: 4px 5px;
+  border: none;
+  border-radius: 2px;
+  background: var(--mle-sim-color);
+}
+
+.mle-sim-swatch.is-scatter {
+  border-radius: 50%;
+}
+
+/* Graph */
+.mle-sim-graph-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+  min-height: 24px;
+}
+
+.mle-sim-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.mle-sim button.mle-sim-legend-item {
+  height: auto;
+  gap: 6px;
+  padding: 2px 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: normal;
+  text-align: start;
+}
+
+.mle-sim-legend-item.is-off {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.mle-sim-graph-tools {
+  display: flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.mle-sim-tool {
+  --icon-size: 15px;
+  padding: 3px 5px;
+}
+
+.mle-sim-tool.is-hidden {
+  visibility: hidden;
+}
+
+.mle-sim-graph-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.mle-sim-svg {
+  display: block;
+  font-family: var(--font-interface);
+  user-select: none;
+}
+
+.mle-sim-svg.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+
+.mle-sim-svg.is-zoomed:active {
+  cursor: grabbing;
+}
+
+.mle-sim-grid-line,
+.mle-sim-grid-minor {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+}
+
+.mle-sim-grid-minor {
+  opacity: 0.5;
+}
+
+.mle-sim-axis {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.mle-sim-axis-text text {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.mle-sim-axis-text .mle-sim-axis-title {
+  font-size: 12px;
+}
+
+.mle-sim-line {
+  stroke: var(--mle-sim-color);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.mle-sim-bar,
+.mle-sim-dot {
+  fill: var(--mle-sim-color);
+}
+
+.mle-sim-reference {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.mle-sim-reference-text {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.mle-sim-position,
+.mle-sim-crosshair {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.mle-sim-crosshair {
+  stroke-dasharray: 2 3;
+}
+
+.mle-sim-marker {
+  fill: var(--mle-sim-color);
+  stroke: var(--background-primary);
+  stroke-width: 2;
+}
+
+.mle-sim-tooltip {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  max-width: 90%;
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.mle-sim-tooltip.is-visible {
+  visibility: visible;
+}
+
+.mle-sim-tooltip-x {
+  color: var(--text-muted);
+}
+
+.mle-sim-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mle-sim-tooltip-name {
+  color: var(--text-muted);
+}
+
+.mle-sim-tooltip-value {
+  margin-inline-start: auto;
+  padding-inline-start: 8px;
+}
+
+.mle-sim-graph-note:not(:empty) {
+  color: var(--text-warning, var(--color-orange));
+  font-size: var(--font-ui-smaller);
+}
+
+/* The editor window */
+.modal.mle-sim-editor-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1240px, calc(100vw - 16px));
+  height: min(860px, calc(100vh - 16px));
+  max-width: none;
+  max-height: none;
+}
+
+.mle-sim-editor-modal .modal-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+  min-height: 0;
+}
+
+.mle-sim-editor-bar {
+  display: flex;
+}
+
+.mle-sim-editor-panes {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--size-4-4, 16px);
+  min-height: 0;
+}
+
+.mle-sim-form,
+.mle-sim-editor-side {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.mle-sim-form {
+  flex-grow: 1.2;
+  padding-inline-end: 6px;
+}
+
+.mle-sim-editor-side {
+  padding-inline-start: var(--size-4-4, 16px);
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.mle-sim-editor-heading {
+  padding-top: 4px;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim-editor-unknown {
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim-editor-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mle-sim-form textarea.mle-sim-yaml {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  white-space: pre;
+}
+
+.mle-sim-section {
+  padding: 6px 0 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mle-sim-section > summary {
+  padding: 4px 0;
+  font-weight: var(--font-semibold, 600);
+  cursor: var(--cursor, pointer);
+}
+
+.mle-sim-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.mle-sim-fields > :is(.mle-sim-form-note, .mle-sim-card, .mle-sim-checks, .mle-sim-fields, .mle-sim-missing, .mle-sim-variables-scroll, .mle-sim-add, .is-wide) {
+  grid-column: 1 / -1;
+}
+
+.mle-sim-form-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mle-sim-field-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim-form :is(input[type="text"], select) {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-form textarea.mle-sim-text {
+  width: 100%;
+  resize: vertical;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-text.is-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.mle-sim-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-fields > .mle-sim-check {
+  white-space: nowrap;
+}
+
+.mle-sim-check input {
+  flex: none;
+  margin: 0;
+}
+
+.mle-sim-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  column-gap: 12px;
+}
+
+.mle-sim-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+}
+
+.mle-sim-card-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px -4px -6px 0;
+}
+
+.mle-sim-editor-modal .clickable-icon[disabled] {
+  opacity: 0.3;
+}
+
+.mle-sim-formula-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mle-sim-mathfield .mle-field {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--input-radius, 5px);
+  background: var(--background-modifier-form-field, var(--background-primary));
+  color: var(--text-normal);
+  font-size: 1.25em;
+}
+
+.mle-sim-mathfield .mle-field:focus-within {
+  border-color: var(--background-modifier-border-focus, var(--interactive-accent));
+}
+
+.mle-sim-color {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mle-sim-color input[type="color"] {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.mle-sim-form button.mle-sim-add {
+  justify-self: start;
+  gap: 6px;
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-add svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.mle-sim-missing:empty {
+  display: none;
+}
+
+.mle-sim-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-warning, var(--color-orange));
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-variables-scroll {
+  overflow-x: auto;
+}
+
+.mle-sim-variables {
+  width: 100%;
+  min-width: 440px;
+  border-collapse: collapse;
+}
+
+.mle-sim-variables th {
+  padding: 0 3px 2px;
+  color: var(--text-muted);
+  font-weight: var(--font-normal, 400);
+  font-size: var(--font-ui-smaller);
+  text-align: start;
+}
+
+.mle-sim-variables td {
+  padding: 3px;
+}
+
+.mle-sim-variables th:nth-child(1) {
+  width: 11%;
+}
+
+.mle-sim-variables th:nth-child(2) {
+  width: 23%;
+}
+
+.mle-sim-variables tbody {
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.mle-sim-row-tools {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.mle-sim-row-tools .clickable-icon {
+  display: inline-flex;
+  padding: 3px;
+}
+
+.mle-sim-row-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-bottom: 6px;
+}
+
+.mle-sim-inline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mle-sim-inline > span {
+  white-space: nowrap;
+}
+
+.mle-sim-form .mle-sim-inline select {
+  width: auto;
+}
+
+.mle-sim-form .mle-sim-inline input {
+  width: 4.5em;
+}
+
+.mle-sim-form .mle-sim-inline input.is-presets {
+  width: 13em;
+}
+
+.modal.mle-sim-templates-modal {
+  width: min(1040px, calc(100vw - 16px));
+  height: min(760px, calc(100vh - 16px));
+}
+
+.mle-sim-templates-modal .mle-template-list {
+  flex-basis: 30%;
+}
+
+@media (max-width: 760px) {
+  .mle-sim-editor-panes {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .mle-sim-form,
+  .mle-sim-editor-side {
+    flex: none;
+    overflow: visible;
+  }
+
+  .mle-sim-form:has(.mle-sim-yaml) {
+    height: 50vh;
+  }
+
+  .mle-sim-editor-side {
+    padding: 10px 0 0;
+    border: none;
+    border-top: 1px solid var(--background-modifier-border);
+  }
+}
+
+@media (pointer: coarse) {
+  .mle-sim input.mle-sim-slider {
+    margin: 12px 0;
+  }
+
+  .mle-sim button.mle-sim-preset {
+    padding: 6px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mle-sim-fold svg {
+    transition: none;
+  }
+}
+
+@media print {
+  .mle-sim-block {
+    break-inside: avoid;
+  }
+
+  .mle-sim-actions,
+  .mle-sim-playback,
+  .mle-sim-presets,
+  .mle-sim-slider,
+  .mle-sim-graph-tools {
+    display: none !important;
+  }
+}

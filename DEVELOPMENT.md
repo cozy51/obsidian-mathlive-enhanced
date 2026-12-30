@@ -74,12 +74,27 @@ src/
     note-ops.ts              計算ブロックの追加・更新・削除(テキスト変更として計算)
     template-hints.ts        テンプレートの変数の説明・単位を計算に使う
     note-renderer.ts         ノート上の計算ブロックの表示と書き戻し(Obsidian 依存)
+  simulation/                シミュレーション(```simulation``` ブロック)。Obsidian に依存しない純粋な関数
+    expression.ts            文字の数式と LaTeX → 構文木、構文木 → LaTeX / 文字(LaTeX は calc/latex-parser.ts を共用)
+    compile.ts               構文木 → 関数(クロージャの組み立て。桁落ちを避ける変形、計算量の上限)
+    config.ts                YAML → 設定(既定値・検証・行番号つきの問題)
+    yaml.ts                  設定の書き戻し(変わった行だけ。コメント・順序・未知の設定を保持)
+    blocks.ts                ノート中のブロックの検出と置き換え(テキスト変更として計算)
+    model.ts                 現在の値、結果、誤差、曲線の計算
+    plot.ts                  目盛り・軸の範囲・標本点・CSV
+    templates.ts             組み込みテンプレート(19 種)と登録したもの
   favorites/store.ts         お気に入りの保存・検索・並べ替え・JSON 入出力
   templates/
     builtin.ts               組み込みテンプレート(52 種)
     store.ts                 テンプレートの管理(組み込みの非表示・コピー編集・自作)
   recognition/local.ts       任意のローカル数式認識(既定オフ)
   ui/                        エディタウィンドウ、ツールバー定義、テンプレート/お気に入り/ヘルプ画面、設定タブ
+    sim-view.ts              シミュレーションの表示と操作、アニメーション、書き出し
+    sim-graph.ts             SVG のグラフ(外部ライブラリなし)
+    sim-text.ts              計算できない理由などの文言
+    sim-block.ts             コードブロックの登録、値の記憶、ノートへの書き込み(Obsidian 依存)
+    sim-editor-modal.ts      作成・編集ウィンドウ
+    sim-templates-modal.ts   シミュレーションテンプレートの一覧
 tests/
   unit/                      Vitest
   e2e/                       Playwright + 実物の Obsidian
@@ -96,6 +111,8 @@ tests/
 - **通信しない**。`check:offline` が CI で `main.js` を検査します。
 - **計算は eval を使わない**。LaTeX を独自のパーサで構文木にしてから評価します。数値と単位の演算には math.js(必要な関数だけを `create` で取り込み、`predictable: true`)を使います。単位は `units.ts` の許可リストにあるものだけを受け付け、知らない単位を別の単位と取り違えないようにしています。
 - **計算結果はノートに書かない**。保存するのは入力値・表示単位・説明だけで、結果は表示のたびに計算し直します。
+- **シミュレーションも eval を使わない**。構文木から関数を組み立て(`new Function` も使いません)、総和や積分には計算量の上限を設けます。
+- **スライダーではノートを書き換えない**。書き込みは「現在値を初期値として保存」と編集ウィンドウの保存だけで、変わった行だけを変更します。
 - **文言はリソースに集約**。UI 文字列は `src/i18n/locales/*.ts` 以外に書かず、`ja` は `en` と同じキーを持つことを型とテストで保証します。
 
 ## 文言の追加
@@ -108,6 +125,8 @@ tests/
 
 `src/templates/builtin.ts` に追加します。名前・説明・変数(記号、意味、単位)・適用条件を日英で書き、出典となる教科書等で式を確認してください。`tests/unit/templates.test.ts` が構造を、UI テストが MathJax での描画とエディタでの読み込みを全件検査します。
 
+シミュレーションのテンプレートは `src/simulation/templates.ts` に YAML で追加します(`{{日本語|English}}` で日英を書き分け)。`tests/unit/simulation-config.test.ts` が両言語の全件を計算して検査します。
+
 ## ビルド済み main.js のコミット
 
 `main.js` はリポジトリ直下にコミットしています。**Code → Download ZIP** でダウンロードした人が、ビルドせずに `main.js`・`manifest.json`・`styles.css` の 3 ファイルでインストールできるようにするためです。
@@ -119,8 +138,10 @@ tests/
 
 ## 版の更新と配布
 
-GitHub Releases は使いません(リポジトリ直下の 3 ファイルとの二重管理を避けるため)。配布物は `main` ブランチ直下の `main.js`・`manifest.json`・`styles.css` だけです。
+配布物は `main` ブランチ直下の `main.js`・`manifest.json`・`styles.css` です。BRAT は GitHub Releases からしか更新しないため、同じ 3 ファイルを `.github/workflows/update-build.yml` が自動で Release にします。**Release やタグを手で作る必要はありません。**
 
 1. `manifest.json` の `version` と `versions.json` を更新します(`npm version <版>` で自動更新)。
-2. `CHANGELOG.md` を更新します。
-3. `main` にマージすると、直下の 3 ファイルがそのまま最新版になります。
+2. `CHANGELOG.md` に `## [版] - 日付` の節を書きます(Release の説明になります)。`node scripts/release-notes.mjs` で確認できます。
+3. `main` にマージすると、直下の 3 ファイルが最新版になり、その版の Release がなければ作られます。
+
+版を上げずにマージした変更は Release になりません(BRAT には届きません)。利用者に届けたい変更では、必ず版を上げてください。`1.3.0-beta.1` のような版はプレリリースになります。

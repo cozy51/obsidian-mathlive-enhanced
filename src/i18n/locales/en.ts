@@ -1,7 +1,11 @@
 // English. The reference resource: every key here must exist in ja.ts too (TypeScript checks it).
 // Math symbols and LaTeX commands are never translated.
 
+import { simEn } from "./sim-en";
+
 export const en = {
+	...simEn,
+
 	// Commands (command palette; assign hotkeys in Settings → Hotkeys)
 	"command.insert": "Insert formula",
 	"command.insertInline": "Insert inline formula",

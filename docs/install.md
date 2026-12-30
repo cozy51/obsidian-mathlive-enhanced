@@ -6,7 +6,7 @@ MathLive Enhanced は Obsidian のコミュニティプラグインです。動�
 
 ## インストール方法
 
-`main` ブランチの直下に、ビルド済みの `main.js` と `manifest.json`・`styles.css` を常に最新の状態で置いています。ビルドは不要です。GitHub Releases は使いません(配布物はリポジトリ直下の 3 ファイルだけです)。
+`main` ブランチの直下に、ビルド済みの `main.js` と `manifest.json`・`styles.css` を常に最新の状態で置いています。ビルドは不要です。同じ 3 ファイルを、新しい版ごとに GitHub Releases にも自動で公開します。自動で更新したい場合は「BRAT で自動更新する」を使ってください。
 
 1. 次の 3 ファイルをダウンロードします。どちらの方法でも同じファイルです。
    - **ファイルごとに**: [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js)・[manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json)・[styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) を開いて保存します(GitHub のファイル画面では右上の「Download raw file」ボタン)。
@@ -28,7 +28,21 @@ MathLive Enhanced は Obsidian のコミュニティプラグインです。動�
 4. Obsidian を開き、**設定 → コミュニティプラグイン** で「制限モード」をオフにします(初回のみ)。
 5. 「インストール済みプラグイン」の一覧で **MathLive Enhanced** をオンにします。一覧に出ない場合は、一覧の上の再読み込みボタンを押すか Obsidian を再起動してください。
 
+## BRAT で自動更新する
+
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) は、コミュニティプラグインの一覧にないプラグインをインストール・更新するプラグインです(インターネット接続が必要です)。
+
+1. Obsidian の **設定 → コミュニティプラグイン → 閲覧** で「BRAT」をインストールして有効にします。
+2. BRAT の設定で **Add beta plugin** を選び、`cozy51/obsidian-mathlive-enhanced` を入力します。版は最新(Latest)を選びます。
+3. BRAT の設定で起動時の自動更新をオンにするか、コマンドパレットの BRAT の更新コマンドで更新します。
+
+すでに手動でインストールしている場合も、同じ手順で追加すれば BRAT で更新できるようになります。設定・お気に入り・自作テンプレート(`data.json`)は引き継がれますが、念のため `data.json` の控えを取っておくと安心です。
+
+版を固定して追加した場合は更新されません。追加し直して最新(Latest)を選んでください。
+
 ## アップデート
+
+BRAT を使っている場合は上の手順で更新されます。手動でインストールした場合:
 
 同じ方法で最新の 3 ファイルをダウンロードして同じフォルダに上書きし、プラグインをオフ → オンにする(または Obsidian を再起動する)だけです。設定・お気に入り・自作テンプレート(`data.json`)はそのまま引き継がれます。
 

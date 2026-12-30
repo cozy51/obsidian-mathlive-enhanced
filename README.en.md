@@ -21,6 +21,7 @@ Formulas are saved as standard `$...$` / `$$...$$` LaTeX in your notes, so they 
 - **52 templates** for basic math, machine design (stress, bending, torsion, second moment of area, section modulus, deflection, buckling, torque, power, springs, bearing life, thermal expansion…) and electricity/physics, each with variable meanings, units and conditions. Add, edit and delete your own.
 - **Favorites** with categories, descriptions and tags: search, sort, insert in one click, recently used, JSON export/import.
 - **Calculation (Mathcad-style)**: give a formula's variables values and units and the result updates as you type. Variables are found automatically; units are converted and checked by dimension (mm, N, MPa, N/mm², N·mm, kW…); formulas in a note share variables top to bottom; circular references, division by zero and unit mismatches are reported; significant digits are configurable. The formula stays standard LaTeX and only the values are saved, in a code block under it (results are recalculated, never saved). Works offline.
+- **Simulations**: paste a `simulation` code block and move its variables with sliders while the result and graph follow. Several variables and formulas, logarithmic scales, comparison with a reference value, animation, PNG/SVG/CSV export, a form for making and editing them, and 19 templates (math, machine design, physics).
 - **Japanese / English** UI (automatic by default, following Obsidian).
 - Follows light, dark and community themes.
 
@@ -28,7 +29,9 @@ Formulas are saved as standard `$...$` / `$$...$$` LaTeX in your notes, so they 
 
 See the [installation guide](docs/install.md) (Japanese).
 
-The root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css` (no build needed; GitHub Releases are not used).
+The root of the `main` branch always holds an up-to-date built `main.js` with `manifest.json` and `styles.css` (no build needed). The same files are published automatically as GitHub Releases, so [BRAT](https://github.com/TfTHacker/obsidian42-brat) can install and **update** the plugin: choose **Add beta plugin** and enter `cozy51/obsidian-mathlive-enhanced`.
+
+To install by hand:
 
 1. Download [main.js](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/main.js), [manifest.json](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/manifest.json) and [styles.css](https://github.com/cozy51/obsidian-mathlive-enhanced/raw/main/styles.css) (or use **Code → Download ZIP** and take those three files from the root of the extracted folder).
 2. Put them in `.obsidian/plugins/mathlive-enhanced/` in your vault.
@@ -74,7 +77,27 @@ A := 100 mm²
 - Integrals, derivatives, matrices, sums and solving equations are not calculated (such formulas still display and edit, and say they can't be calculated).
 - Rules, units, the saved format and limits: see section 5 of the [user manual](docs/user-manual.md) (Japanese).
 
-Commands (all can get hotkeys): Insert formula, Insert a formula for calculation, Insert inline formula, Insert block formula, Edit formula at cursor, Open formula templates, Open favorite formulas, Add formula at cursor to favorites, Copy LaTeX of formula at cursor, Switch formula at cursor between inline and block, Duplicate formula at cursor, Delete formula at cursor, Show formulas as raw LaTeX / as editors, Help.
+### Simulation
+
+![Simulation](docs/images/light-simulation-wide.png)
+
+````markdown
+```simulation
+title: Convergence to e
+formula: (1+1/n)^n
+variables:
+  n: {min: 1, max: 1000000, default: 10, scale: logarithmic, integer: true, presets: [1, 10, 1000000]}
+reference: {value: e, label: "Euler's number"}
+display: {error: true, relativeError: true, precision: 9}
+```
+````
+
+- Or run **Create a simulation** (a form with a live preview) or **Insert a simulation template**.
+- Moving a slider never changes the note; only **Save current values as starting values** and the editor window do.
+- Formulas are read by the plugin's own parser: no `eval`, no network.
+- All settings: section 6 of the [user manual](docs/user-manual.md#6-シミュレーション) (Japanese). Working examples: [docs/samples/simulation.md](docs/samples/simulation.md).
+
+Commands (all can get hotkeys): Insert formula, Insert a formula for calculation, Create a simulation, Edit simulation, Insert a simulation template, Insert inline formula, Insert block formula, Edit formula at cursor, Open formula templates, Open favorite formulas, Add formula at cursor to favorites, Copy LaTeX of formula at cursor, Switch formula at cursor between inline and block, Duplicate formula at cursor, Delete formula at cursor, Show formulas as raw LaTeX / as editors, Help.
 
 ## Data and compatibility
 
@@ -89,8 +112,8 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (147, of which 86 for calculation) and UI tests (65, of which 11 for calculation) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (220, of which 69 for simulations) and UI tests (84, of which 17 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The original copyright notice (© 2023 Dan Zilberman) is kept. The math engine is [MathLive](https://github.com/arnog/mathlive) (MIT); calculation uses [math.js](https://mathjs.org/) (Apache-2.0) and its dependencies (decimal.js and others, MIT) for numbers and units; their license notices are kept in main.js.
+MIT. See [LICENSE](LICENSE). The original copyright notice (© 2023 Dan Zilberman) is kept. The math engine is [MathLive](https://github.com/arnog/mathlive) (MIT); calculation uses [math.js](https://mathjs.org/) (Apache-2.0) and its dependencies (decimal.js and others, MIT) for numbers and units; simulations use [yaml](https://github.com/eemeli/yaml) (ISC); their license notices are kept in main.js.

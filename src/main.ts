@@ -26,7 +26,7 @@ import { FormulaClickHandler, readingViewPostProcessor, spanAtCursor } from "./e
 import { EditorTarget, type EditTarget, FileTarget, fileFromPath, isQuotedBlock } from "./editor/edit-target";
 import { FavoriteStore } from "./favorites/store";
 import type { PluginHost } from "./host";
-import { resolveLanguage, setLanguage, t } from "./i18n";
+import { getLanguage, resolveLanguage, setLanguage, t } from "./i18n";
 import { collectMathSpans, findMathAt, type MathSpan } from "./latex/math-ranges";
 import { applyChange, convertMath, deleteMath, duplicateMath, insertNewMath, type TextChange } from "./latex/note-ops";
 import { applyKeyboardLayouts, applyMathliveLanguage, resetKeyboardLayouts } from "./mathlive/l10n";
@@ -63,6 +63,12 @@ import { withCalc } from "./calc/note-ops";
 import { CalcBlockRenderer } from "./calc/note-renderer";
 import { findTemplate, templateHints } from "./calc/template-hints";
 import type { FormulaTemplate } from "./templates/store";
+import { findSimulationBlocks, insertBlock } from "./simulation/blocks";
+import { SIMULATION_LANGUAGE } from "./simulation/config";
+import { SimulationTemplateStore, starterSimulation } from "./simulation/templates";
+import { SimulationBlocks, type SimulationPlace } from "./ui/sim-block";
+import { SimulationEditorModal, type SimulationEditorOptions } from "./ui/sim-editor-modal";
+import { SimulationTemplatesModal } from "./ui/sim-templates-modal";
 
 const BODY_CLASSES = ["mle-widgets-inline", "mle-widgets-block", "mle-editing-inline", "mle-editing-block"];
 
@@ -70,12 +76,15 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 	settings: PluginSettings = normalizeSettings(null);
 	favorites!: FavoriteStore;
 	templates!: TemplateStore;
+	simulationTemplates!: SimulationTemplateStore;
 	private ribbonEl: HTMLElement | null = null;
 	private lastNoteView: MarkdownView | null = null;
 	// Switched from a note's ⋯ menu, not saved: notes show raw LaTeX instead of editors.
 	private showRawLatex = false;
+	private simulationLook = "";
 	private clickHandler!: FormulaClickHandler;
 	private calcRenderer!: CalcBlockRenderer;
+	private simulations!: SimulationBlocks;
 
 	async onload() {
 		await this.loadSettings();
@@ -90,6 +99,11 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 			() => this.settings.hiddenBuiltinTemplates,
 			(ids) => (this.settings.hiddenBuiltinTemplates = ids),
 			() => this.settings.showBuiltinTemplates,
+			() => this.saveSettings()
+		);
+		this.simulationTemplates = new SimulationTemplateStore(
+			() => this.settings.userSimulations,
+			(list) => (this.settings.userSimulations = list),
 			() => this.saveSettings()
 		);
 		setLanguage(resolveLanguage(this.settings.language, this.obsidianLanguage()));
@@ -115,6 +129,11 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		this.registerMarkdownCodeBlockProcessor(CALC_BLOCK_LANGUAGE, this.calcRenderer.process);
 		this.registerEvent(this.app.workspace.on("editor-change", (_editor, info) => this.calcRenderer.schedule(info.file?.path)));
 		this.registerEvent(this.app.vault.on("modify", (file) => this.calcRenderer.schedule(file.path)));
+
+		// Simulations: ```simulation blocks, each on its own.
+		this.simulations = new SimulationBlocks(this);
+		this.registerMarkdownCodeBlockProcessor(SIMULATION_LANGUAGE, this.simulations.process);
+		this.registerEvent(this.app.workspace.on("layout-change", () => this.simulations.forgetClosedNotes()));
 
 		this.clickHandler = new FormulaClickHandler({
 			app: this.app,
@@ -178,6 +197,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 
 	onunload() {
 		this.calcRenderer?.clear();
+		this.simulations?.clear();
 		stopWatchingKeyboardTaps();
 		resetKeyboardLayouts();
 		clearPreviewCache();
@@ -203,6 +223,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		this.applyShorthands();
 		this.refreshEditors();
 		this.calcRenderer?.refreshAll();
+		this.refreshSimulations();
 	}
 
 	async resetSettings() {
@@ -211,6 +232,7 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 			favorites: this.settings.favorites,
 			userTemplates: this.settings.userTemplates,
 			hiddenBuiltinTemplates: this.settings.hiddenBuiltinTemplates,
+			userSimulations: this.settings.userSimulations,
 		};
 		this.settings = { ...normalizeSettings(DEFAULT_SETTINGS), ...keep };
 		await this.saveSettings();
@@ -232,6 +254,17 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 		this.updateRibbon();
 		this.app.workspace.updateOptions();
 		this.calcRenderer?.refreshAll();
+		this.refreshSimulations();
+	}
+
+	// Simulations show words and numbers; other settings leave them alone, so a running animation
+	// isn't stopped by an unrelated save.
+	private refreshSimulations() {
+		const look = JSON.stringify([getLanguage(), this.numberFormat()]);
+		if (this.simulationLook !== look) {
+			this.simulationLook = look;
+			this.simulations?.refreshAll();
+		}
 	}
 
 	applyAppearance() {
@@ -363,6 +396,21 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 				}
 				this.addFavorite(latex);
 			},
+		});
+		this.addCommand({
+			id: "new-simulation",
+			name: t("command.simNew"),
+			editorCallback: (editor) => this.newSimulation(editor),
+		});
+		this.addCommand({
+			id: "edit-simulation",
+			name: t("command.simEdit"),
+			callback: () => void this.editSimulationAtCursor(),
+		});
+		this.addCommand({
+			id: "insert-simulation-template",
+			name: t("command.simTemplate"),
+			callback: () => this.openSimulationTemplates(),
 		});
 		this.addCommand({
 			id: "copy-latex",
@@ -509,6 +557,21 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 			);
 			menu.addItem((item) => item.setTitle(t("menu.templates")).setIcon("layout-template").onClick(() => this.openTemplates()));
 			menu.addItem((item) => item.setTitle(t("menu.favorites")).setIcon("star").onClick(() => this.openFavorites()));
+			menu.addSeparator();
+			menu.addItem((item) =>
+				item
+					.setTitle(t("menu.simNew"))
+					.setIcon("chart-spline")
+					.onClick(() => {
+						const editor = this.noteEditor();
+						if (editor) {
+							this.newSimulation(editor);
+						} else {
+							new Notice(t("notice.openNoteFirst"));
+						}
+					})
+			);
+			menu.addItem((item) => item.setTitle(t("menu.simTemplates")).setIcon("layout-template").onClick(() => this.openSimulationTemplates()));
 			menu.addSeparator();
 			menu.addItem((item) => item.setTitle(t("menu.help")).setIcon("circle-help").onClick(() => this.openHelp()));
 			menu.showAtMouseEvent(event);
@@ -773,6 +836,106 @@ export default class MathLiveEnhancedPlugin extends Plugin implements PluginHost
 			return null;
 		}
 		return recognizeClipboardImage(this.settings.localRecognitionUrl.trim());
+	}
+
+	// ---------------------------------------------------------------- simulations
+
+	// The window needs MathLive for its formula fields.
+	private openSimulationEditor(options: SimulationEditorOptions) {
+		const open = () => new SimulationEditorModal(this, options).open();
+		if (isMathliveLoaded()) {
+			open();
+			return;
+		}
+		new Notice(t("notice.mathliveLoading"));
+		void this.loadMathlive().then(() => {
+			if (isMathliveLoaded()) {
+				open();
+			}
+		});
+	}
+
+	private insertSimulation(editor: Editor, source: string) {
+		this.applyToEditor(editor, insertBlock(editor.getValue(), editor.posToOffset(editor.getCursor("to")), source));
+	}
+
+	newSimulation(editor: Editor, source = starterSimulation()) {
+		this.openSimulationEditor({
+			source,
+			title: t("sim.editor.newTitle"),
+			saveText: t("common.insert"),
+			changed: false,
+			onSave: async (next) => {
+				this.insertSimulation(editor, next);
+				return true;
+			},
+		});
+	}
+
+	editSimulation(place: SimulationPlace) {
+		this.openSimulationEditor({
+			source: place.source,
+			title: t("sim.editor.editTitle"),
+			saveText: t("common.save"),
+			changed: false,
+			onSave: async (next) => {
+				if (next === place.source) {
+					return true;
+				}
+				const written = await this.simulations.write(place, next);
+				if (!written) {
+					new Notice(t("sim.blockMoved"));
+				}
+				return written;
+			},
+		});
+	}
+
+	// The simulation at the cursor, or the note's only one.
+	private async editSimulationAtCursor() {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (!view?.file) {
+			new Notice(t("notice.openNoteFirst"));
+			return;
+		}
+		const blocks = findSimulationBlocks(view.editor.getValue());
+		const cursor = view.editor.posToOffset(view.editor.getCursor());
+		const at = view.getMode() === "source" ? blocks.findIndex((block) => cursor >= block.from && cursor <= block.to) : -1;
+		const index = at >= 0 ? at : blocks.length === 1 ? 0 : -1;
+		if (index < 0) {
+			new Notice(blocks.length === 0 ? t("sim.noneInNote") : t("sim.noneAtCursor"));
+			return;
+		}
+		this.editSimulation({ path: view.file.path, source: blocks[index].content, ordinal: index });
+	}
+
+	openSimulationTemplates() {
+		const target = () => {
+			const editor = this.noteEditor();
+			if (!editor) {
+				new Notice(t("notice.openNoteFirst"));
+			}
+			return editor;
+		};
+		new SimulationTemplatesModal(
+			this,
+			(source) => {
+				const editor = target();
+				if (editor) {
+					this.insertSimulation(editor, source);
+				}
+			},
+			(source) => {
+				const editor = target();
+				if (editor) {
+					this.newSimulation(editor, source);
+				}
+			}
+		).open();
+	}
+
+	registerSimulationTemplate(source: string) {
+		void this.simulationTemplates.add(source).then((template) => new Notice(t("sim.templates.registered", { name: template.title || t("sim.untitled") })));
 	}
 
 	// ---------------------------------------------------------------- display
