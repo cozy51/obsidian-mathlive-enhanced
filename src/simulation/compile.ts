@@ -251,9 +251,10 @@ function power(ctx: EvalContext, base: number, exponent: number): number {
 	return Math.pow(base, exponent);
 }
 
-// sin(π) is 1.2e-16 in floating point because π itself is rounded: that much is zero.
+// sin(π) is 1.2e-16 in floating point because π itself is rounded: that much is zero. Never more than
+// a hair, or every sine of a huge number would be.
 function clean(result: number, argument: number): number {
-	return Math.abs(result) <= Number.EPSILON * Math.abs(argument) && Math.abs(argument) > 1 ? 0 : result;
+	return Math.abs(result) <= Math.min(1e-9, Number.EPSILON * Math.abs(argument)) && Math.abs(argument) > 1 ? 0 : result;
 }
 
 // x just below a whole number because of rounding (0.29*100 = 28.999999999999996) counts as it.
@@ -399,7 +400,8 @@ function bound(
 		return (ctx) => {
 			const start = nearWhole(from(ctx));
 			const end = nearWhole(to(ctx));
-			if (start === null || end === null) {
+			// Beyond the safe integers k + 1 can equal k, and the loop would never end.
+			if (start === null || end === null || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
 				return report(ctx, "domain");
 			}
 			const terms = end - start + 1;

@@ -112,7 +112,7 @@ Account and Google sign-in, credits and paid plans, cloud OCR (images, screen, P
 
 ## Testing
 
-Unit tests (214, of which 63 for simulations) and UI tests (83, of which 17 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
+Unit tests (220, of which 69 for simulations) and UI tests (83, of which 17 for simulations) run in real Obsidian 1.14.5 for Linux and all pass. Windows, macOS and mobile have **not** been tested on real devices. See [test results](docs/test-results.md).
 
 ## License
 

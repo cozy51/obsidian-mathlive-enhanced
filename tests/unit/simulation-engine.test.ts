@@ -213,3 +213,26 @@ describe("writing formulas", () => {
 		expect(freeVariables(parseFormulaSource("sum(x^k, k, 0, N)+diff(y^2,y)").expr)).toEqual(["N", "x", "y"]);
 	});
 });
+
+describe("extreme and incomplete input", () => {
+	it("keeps large arguments of sine and cosine, and still finds sin(π) to be 0", () => {
+		expect(value("sin(x)", { x: 1e16 })).toBeCloseTo(0.7796880066, 9);
+		expect(value("cos(x)", { x: 1e16 })).toBeCloseTo(-0.6261681, 6);
+		expect(value("sin(1000*pi)")).toBe(0);
+		expect(value("sin(pi)")).toBe(0);
+	});
+
+	it.each(["\\operatorname{mod}(1)", "\\operatorname{atan2}(1)", "\\operatorname{atan2}(1,2,3)"])("refuses %s, which has too few or many arguments", (source) => {
+		expect(() => value(source)).toThrow();
+	});
+
+	it("reads two arguments in LaTeX", () => {
+		expect(value("\\operatorname{mod}(7,4)")).toBe(3);
+		expect(value("\\operatorname{atan2}(1,1)")).toBeCloseTo(Math.PI / 4);
+	});
+
+	it("doesn't count where whole numbers can't be told apart", () => {
+		expect(calc("sum(0,k,1e16,1e16)").issue).toBe("domain");
+		expect(calc("sum(0,k,-1e16,-1e16)").issue).toBe("domain");
+	});
+});

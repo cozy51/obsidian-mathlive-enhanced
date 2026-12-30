@@ -1337,6 +1337,9 @@ class Parser {
 				this.unexpected(token);
 			}
 			this.absDepth = saved;
+			if ((fn === "mod" || fn === "atan2") && args.length !== 2) {
+				fail(args.length < 2 ? "incomplete" : "syntax", { detail: fn });
+			}
 		} else {
 			const token = this.peek();
 			if (!token) {
