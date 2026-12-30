@@ -1,0 +1,318 @@
+<!-- このファイルは src/simulation/spec.ts などから自動生成しています。直接編集せず、`npx vitest run -u` で更新してください。 -->
+
+# シミュレーションの YAML 仕様
+
+`simulation` コードブロックに書く YAML の仕様です。プラグインの検証処理と「AI用コンテキスト」も、同じ定義を使っています。操作方法は [ユーザーマニュアル](user-manual.md#6-シミュレーション) を参照してください。
+
+## YAML の仕様
+
+- 字下げは半角スペース 2 つ。タブは使えない。
+- 数値の項目には `2*pi` のような定数の式も書ける。
+- `: ` や ` #` を含む値、`%` `|` `[` `{` `*` `&` `!` `@` `-` などの記号で始まる値は `"…"` で囲む(例: `unit: "%"`)。
+- 変数名は英字かギリシャ文字で始め、文字・数字・`_` だけを使う(例: `k`, `omega_n`, `sigma`)。`pi` と関数名は使えない。日本語の名前は `label` に書く。
+- `x0` と `x_0`、`omega` と `ω` は同じ変数になる。
+- 数式で使う変数はすべて `variables` に定義する。固定の値は、数式に直接書くか変数にする。
+
+### 最上位の項目
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `title` | 文字 | なし | タイトル |
+| `description` | 文字 | なし | 説明(1〜2 文) |
+| `formula` | 数式 | series があれば省略可 | 主となる数式。formula と series の少なくとも一方が必須 |
+| `label` | 文字 | なし | formula の結果の名前 |
+| `unit` | 文字 | なし | 結果の単位。series と縦軸の単位の既定値にもなる |
+| `variables` | 設定のまとまり | **必須** | 変数。「変数名: 設定」の形で最大 30 個 |
+| `series` | 一覧 | なし | 比較する数式の一覧。最大 12 個 |
+| `reference` | 設定のまとまり | なし | 結果と比べる基準値 |
+| `graph` | 設定のまとまり | なし | グラフの設定。graph: false で非表示 |
+| `display` | 設定のまとまり | なし | 表示する項目と桁数 |
+| `animation` | 設定のまとまり | なし | アニメーション。書いたときだけ有効 |
+| `collapsed` | true / false | `false` | 最初から折りたたむ |
+
+### variables: 変数ごとの設定
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `name` | 文字 | なし | variables を一覧(- name: x)で書くときの変数名。通常は使わない |
+| `label` | 文字 | 変数名 | 表示名 |
+| `min` | 数値 | 自動 | 最小値 |
+| `max` | 数値 | 自動 | 最大値。min より大きくする |
+| `default` | 数値 | `min` | 初期値。min〜max の範囲内にする |
+| `step` | 数値 | 範囲の約 1/100 | 刻み幅。0 より大きくする |
+| `unit` | 文字 | なし | 単位。表示だけで、換算はしない |
+| `digits` | 整数 (0〜12) | 自動 | 変数の値の小数点以下の桁数 |
+| `integer` | true / false | `false` | 整数だけにする |
+| `scale` | `linear` / `logarithmic` | `linear` | スライダーの目盛り。logarithmic は min が 0 より大きいときだけ |
+| `presets` | 数値の一覧 | なし | ワンタップで選べる値。例: [1, 10, 100]。min〜max の範囲内で最大 24 個 |
+| `control` | `both` / `slider` / `input` | `both` | 操作方法。両方・スライダーのみ・数値入力のみ |
+
+### series: 比較する数式ごとの設定
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `label` | 文字 | 数式 1 など | 凡例に出る名前 |
+| `formula` | 数式 | **必須** | 数式 |
+| `unit` | 文字 | 全体の unit | 結果の単位 |
+| `type` | `line` / `scatter` / `bar` / `step` | `line` | グラフの種類。順に折れ線・散布図・棒・階段状。bar は最大 60 本 |
+| `color` | 色 | 自動 | 線の色。"#009688" のように必ず引用符で囲む |
+| `lineStyle` | `solid` / `dashed` / `dotted` | `solid` | 実線・破線・点線 |
+| `lineWidth` | 数値 (0.5〜8) | `2` | 線の太さ |
+
+### reference: 基準値
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `value` | 数式 | **必須** | 基準値。数値・定数(e, pi)・変数を使った数式 |
+| `label` | 文字 | なし | 基準値の名前 |
+
+### graph: グラフ
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `enabled` | true / false | `true` | グラフを表示する |
+| `x` | 変数名 | アニメーションの変数、なければ最初の変数 | 横軸にする変数 |
+| `type` | `line` / `scatter` / `bar` / `step` | `line` | formula の線の設定。グラフの種類。順に折れ線・散布図・棒・階段状。bar は最大 60 本 |
+| `color` | 色 | 自動 | formula の線の設定。線の色。"#009688" のように必ず引用符で囲む |
+| `lineStyle` | `solid` / `dashed` / `dotted` | `solid` | formula の線の設定。実線・破線・点線 |
+| `lineWidth` | 数値 (0.5〜8) | `2` | formula の線の設定。線の太さ |
+| `xScale` | `linear` / `logarithmic` | 横軸の変数の scale | 横軸の目盛り。logarithmic は範囲が 0 より大きいときだけ |
+| `yScale` | `linear` / `logarithmic` | `linear` | 縦軸の目盛り。logarithmic は範囲が 0 より大きいときだけ |
+| `xLabel` | 文字 | 横軸の変数の label | 横軸の名前 |
+| `yLabel` | 文字 | なし | 縦軸の名前 |
+| `xUnit` | 文字 | 横軸の変数の unit | 横軸の単位 |
+| `yUnit` | 文字 | 全体の unit | 縦軸の単位 |
+| `xMin` | 数値 | 横軸の変数の min | 横軸の最小値 |
+| `xMax` | 数値 | 横軸の変数の max | 横軸の最大値 |
+| `yMin` | 数値 | 自動 | 縦軸の最小値 |
+| `yMax` | 数値 | 自動 | 縦軸の最大値 |
+| `height` | 数値 (120〜1200) | `260` | 高さ(px) |
+| `points` | 整数 (2〜2000) | `300` | 描画点数 |
+| `legend` | true / false | 数式が 2 つ以上なら true | 凡例を表示する |
+| `grid` | true / false | `true` | グリッドを表示する |
+| `referenceLine` | true / false | reference があれば true | 基準値の線を表示する |
+| `currentPoint` | true / false | `true` | 現在の値の点を表示する |
+| `currentLine` | true / false | `true` | 現在の値の縦線を表示する |
+| `zoom` | true / false | `true` | 拡大・縮小できるようにする |
+
+### display: 表示項目と表示精度
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `title` | true / false | `true` | タイトル |
+| `description` | true / false | `true` | 説明 |
+| `formula` | true / false | `true` | 数式 |
+| `substitution` | true / false | `true` | 値を代入した数式 |
+| `controls` | true / false | `true` | 変数の操作 |
+| `presets` | true / false | `true` | プリセット |
+| `result` | true / false | `true` | 計算結果 |
+| `reference` | true / false | `true` | 基準値 |
+| `error` | true / false | `false` | 基準値との差 |
+| `relativeError` | true / false | `false` | 相対誤差 |
+| `achievementRate` | true / false | `false` | 到達率 |
+| `graph` | true / false | `true` | グラフ |
+| `reset` | true / false | `true` | 初期化ボタン |
+| `animation` | true / false | `true` | アニメーション操作 |
+| `precision` | 整数 (0〜15) | プラグインの設定 | 計算結果の桁数 |
+| `precisionMode` | `decimals` / `significant` | `decimals` | 桁数の数え方。小数点以下・有効数字 |
+
+### animation: アニメーション
+
+| 項目 | 型・使える値 | 省略時 | 内容 |
+| --- | --- | --- | --- |
+| `enabled` | true / false | `true` | アニメーションを使う |
+| `variable` | 変数名 | graph.x、なければ最初の変数 | 動かす変数。通常は graph.x と同じにする |
+| `duration` | 数値 (200〜600000) | `5000` | 端から端までの時間(ミリ秒) |
+| `loop` | true / false | `true` | くり返す |
+| `speed` | 数値 (0.05〜16) | `1` | 再生速度の倍率 |
+
+## 数式・関数の仕様
+
+- `y = a*x^2` のように左辺に名前を書ける。ただし、その名前をほかの数式から使うことはできない。
+- 掛け算は `k*x` と書く。`kx` は「kx」という 1 つの変数になる。
+- 角度はラジアン。度の変数を使うときは `sin(theta*pi/180)` のように換算する。
+- 単位は表示だけで、自動では換算しない。GPa と MPa、mm と m などの換算は数式の中に書く。
+- 条件は `if( , , )` で書く。`? :` は YAML の `: ` と紛らわしいので使わない。
+- ゼロ除算・定義域外・桁あふれの点は計算できず、グラフの線が切れる。
+- 1 つの数式は 2000 文字まで。
+- LaTeX(`'\frac{a}{b}'`。必ず `'…'` で囲む)も読めるが、下の文字の書き方が確実。
+
+### 演算子と定数
+
+| 書き方 | 内容 |
+| --- | --- |
+| `a + b - c` | 足し算・引き算 |
+| `a * b / c` | 掛け算・割り算。左から順に計算 |
+| `x^2` | 累乗。-x^2 は -(x^2) |
+| `2(x + 1)` | 掛け算の省略。1/2x は 1/(2x) になるので、* を省略しない方が確実 |
+| `n!` | 階乗 |
+| `x < a` | 比較。< <= > >= == != が使える。条件の中で使う |
+| `pi` | 円周率 |
+| `e` | ネイピア数。同じ名前の変数を定義すると変数になる |
+
+### 関数(これ以外は使えない)
+
+| 書き方 | 内容 |
+| --- | --- |
+| `sin(x)` | 正弦(角度はラジアン) |
+| `cos(x)` | 余弦(ラジアン) |
+| `tan(x)` | 正接(ラジアン) |
+| `asin(x)` | 逆正弦。結果はラジアン |
+| `acos(x)` | 逆余弦。結果はラジアン |
+| `atan(x)` | 逆正接。結果はラジアン |
+| `atan2(y, x)` | 点 (x, y) の角度(ラジアン) |
+| `sinh(x)` | 双曲線正弦 |
+| `cosh(x)` | 双曲線余弦 |
+| `tanh(x)` | 双曲線正接 |
+| `exp(x)` | e の x 乗 |
+| `ln(x)` | 自然対数(x > 0) |
+| `log(x), log(x, a)` | 常用対数、a を底とする対数(x > 0)。自然対数ではない |
+| `log2(x)` | 2 を底とする対数(x > 0) |
+| `sqrt(x)` | 平方根(x ≧ 0) |
+| `cbrt(x)` | 立方根 |
+| `root(x, n)` | n 乗根 |
+| `abs(x)` | 絶対値 |
+| `floor(x)` | 切り捨て |
+| `ceil(x)` | 切り上げ |
+| `round(x)` | 四捨五入 |
+| `sign(x)` | 符号(-1, 0, 1) |
+| `mod(a, b)` | a を b で割った余り |
+| `factorial(n)` | 階乗。n! とも書ける |
+| `min(a, b, c)` | 最小値 |
+| `max(a, b, c)` | 最大値 |
+| `if(x < a, b, c)` | 条件が成り立てば b、そうでなければ c |
+| `if(x > 0 and x < a, b, c)` | かつ |
+| `if(x < 0 or x > a, b, c)` | または |
+| `if(not x > a, b, c)` | 否定 |
+| `sum(1/k, k, 1, n)` | 総和。式, 動かす文字, 始まり, 終わり。最大 20000 項 |
+| `integral(t^2, t, a, b)` | 数値積分。式, 積分変数, 下端, 上端 |
+| `diff(x^2, x)` | その点での微分係数。式, 変数 |
+
+## 記述例
+
+### ネイピア数の収束
+
+```yaml
+title: ネイピア数の収束
+description: 分割回数を増やすとネイピア数 e に近づく様子を確認する
+formula: (1+1/n)^n
+
+variables:
+  n:
+    label: 分割回数
+    min: 1
+    max: 1000000
+    default: 10
+    step: 1
+    scale: logarithmic
+    integer: true
+    presets: [1, 2, 5, 10, 100, 1000, 1000000]
+
+reference:
+  value: e
+  label: ネイピア数
+
+graph:
+  enabled: true
+  x: n
+  xScale: logarithmic
+  referenceLine: true
+  currentPoint: true
+
+animation:
+  variable: n
+  duration: 6000
+
+display:
+  formula: true
+  result: true
+  error: true
+  relativeError: true
+  achievementRate: true
+  precision: 9
+```
+
+### フックの法則
+
+```yaml
+title: フックの法則
+description: ひずみと応力の関係。縦弾性係数を変えて材料を比べる
+formula: sigma = E*1000*epsilon/100
+label: 応力
+unit: MPa
+
+variables:
+  epsilon:
+    label: ひずみ
+    min: 0
+    max: 0.2
+    default: 0.1
+    step: 0.005
+    unit: "%"
+  E:
+    label: 縦弾性係数
+    min: 10
+    max: 250
+    default: 206
+    step: 1
+    unit: GPa
+    presets: [70, 110, 193, 206]
+
+graph:
+  x: epsilon
+  yLabel: 応力
+
+display:
+  precision: 4
+  precisionMode: significant
+
+animation:
+  enabled: true
+  variable: epsilon
+```
+
+### 分割複利と連続複利
+
+```yaml
+title: 分割複利と連続複利
+description: 年率 100 % を n 回に分けて複利計算した金額と、連続複利の比較
+
+variables:
+  n:
+    label: 分割回数
+    min: 1
+    max: 365
+    default: 4
+    integer: true
+    scale: logarithmic
+    presets: [1, 2, 4, 12, 365]
+  t:
+    label: 経過時間
+    min: 0
+    max: 1
+    default: 1
+    step: 0.01
+    unit: 年
+
+series:
+  - label: 分割複利
+    formula: 100*(1+1/n)^floor(n*t)
+    color: "#009688"
+    type: step
+  - label: 連続複利
+    formula: 100*exp(t)
+    color: "#F59E0B"
+    lineStyle: dashed
+
+graph:
+  x: t
+  currentPoint: true
+  xLabel: 経過時間
+  yLabel: 金額
+  yUnit: 円
+
+animation:
+  enabled: true
+  variable: t
+  duration: 5000
+```

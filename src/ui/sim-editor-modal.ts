@@ -21,15 +21,19 @@ import {
 	SERIES_TYPES,
 	type SimConfig,
 } from "../simulation/config";
+import { aiContext, aiFixContext } from "../simulation/ai-context";
 import { canonicalName, formulaSyntax, isValidName, parseFormulaSource, toLatex, toText } from "../simulation/expression";
+import { pastedYaml } from "../simulation/pasted";
+import { starterSimulation } from "../simulation/templates";
 import { type RawSimulation, readRaw, updateYaml } from "../simulation/yaml";
-import { confirmDialog, segmented } from "./common";
-import { problemText } from "./sim-text";
+import { confirmDialog, copyText, segmented } from "./common";
+import { diagnose, problemText } from "./sim-text";
 import { SimulationView } from "./sim-view";
 
 export interface SimulationEditorHost {
 	app: App;
 	settings: PluginSettings;
+	manifest: { version: string };
 	numberFormat(): NumberFormat;
 }
 
@@ -80,6 +84,7 @@ export class SimulationEditorModal extends Modal {
 	private changed: boolean;
 	private closing = false;
 	private saving = false;
+	private pasting = false;
 	private formEl!: HTMLElement;
 	private problemsEl!: HTMLElement;
 	private missingEl: HTMLElement | null = null;
@@ -188,6 +193,8 @@ export class SimulationEditorModal extends Modal {
 
 	private renderYaml() {
 		this.clearForm();
+		this.formEl.addClass("is-yaml");
+		this.aiButtons(this.formEl.createDiv({ cls: "mle-sim-ai" }));
 		const area = this.formEl.createEl("textarea", { cls: "mle-sim-yaml mle-code-input", attr: { spellcheck: "false", "aria-label": "YAML" } });
 		area.value = this.source;
 		area.addEventListener("input", () => {
@@ -202,6 +209,81 @@ export class SimulationEditorModal extends Modal {
 				area.dispatchEvent(new Event("input"));
 			}
 		});
+		area.addEventListener("paste", (event) => {
+			// An AI's answer pasted as it is: only the YAML in its code block goes in.
+			const pasted = pastedYaml(event.clipboardData?.getData("text/plain") ?? "");
+			if ("yaml" in pasted && pasted.fenced) {
+				event.preventDefault();
+				area.setRangeText(pasted.yaml, area.selectionStart, area.selectionEnd, "end");
+				area.dispatchEvent(new Event("input"));
+			}
+		});
+	}
+
+	// ---- working with an AI: texts for the clipboard and back, nothing is sent anywhere
+
+	private aiButtons(bar: HTMLElement) {
+		const add = (cls: string, icon: string, label: string, help: string, run: () => void) => {
+			const button = bar.createEl("button", { cls: `mle-sim-ai-button ${cls}`, attr: { type: "button" } });
+			setIcon(button.createSpan({ cls: "mle-sim-ai-icon" }), icon);
+			button.createSpan({ text: label });
+			setTooltip(button, help);
+			button.addEventListener("click", run);
+		};
+		const { version } = this.host.manifest;
+		add("mle-sim-ai-copy", "clipboard-copy", t("sim.ai.copy"), t("sim.ai.copyHelp"), () => void copyText(aiContext({ version }), t("sim.ai.copied")));
+		add("mle-sim-ai-fix", "wrench", t("sim.ai.copyFix"), t("sim.ai.copyFixHelp"), () =>
+			void copyText(aiFixContext({ version, source: this.source, ...diagnose(this.source) }), t("sim.ai.copiedFix"))
+		);
+		add("mle-sim-ai-paste", "clipboard-paste", t("sim.ai.paste"), t("sim.ai.pasteHelp"), () => void this.pasteYaml());
+	}
+
+	private async pasteYaml() {
+		if (this.pasting) {
+			return;
+		}
+		this.pasting = true;
+		try {
+			let text: string;
+			try {
+				text = await navigator.clipboard.readText();
+			} catch (error) {
+				console.warn("MathLive Enhanced: couldn't read the clipboard", error);
+				new Notice(t("sim.ai.noClipboard"));
+				return;
+			}
+			const pasted = pastedYaml(text);
+			if ("problem" in pasted) {
+				new Notice(t(pasted.problem === "several" ? "sim.ai.severalYaml" : "sim.ai.noYaml"));
+				return;
+			}
+			const { yaml } = pasted;
+			const { errors } = diagnose(yaml);
+			const current = this.source.trim();
+			if (current && current !== yaml.trim() && current !== starterSimulation().trim()) {
+				const yes = await confirmDialog(this.app, {
+					title: t("sim.ai.replaceTitle"),
+					message: `${t("sim.ai.replaceMessage")}${errors.length > 0 ? ` ${t("sim.ai.replaceErrors", { n: errors.length })}` : ""}`,
+					confirm: t("sim.ai.replace"),
+				});
+				if (!yes) {
+					return;
+				}
+			}
+			// The window may have been closed, or left the YAML, in the meantime.
+			if (!this.view || this.mode !== "yaml") {
+				return;
+			}
+			this.source = yaml;
+			this.changed = true;
+			this.renderYaml();
+			// Every slider starts from the new starting values.
+			this.shown = null;
+			this.updatePreview();
+			new Notice(errors.length > 0 ? t("sim.ai.pastedErrors", { n: errors.length }) : t("sim.ai.pasted"));
+		} finally {
+			this.pasting = false;
+		}
 	}
 
 	private touch() {
@@ -261,6 +343,7 @@ export class SimulationEditorModal extends Modal {
 		}
 		this.fields = [];
 		this.missingEl = null;
+		this.formEl.removeClass("is-yaml");
 		this.formEl.empty();
 	}
 

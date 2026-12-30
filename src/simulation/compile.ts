@@ -34,7 +34,7 @@ export class EvalContext {
 }
 
 export const DEFAULT_BUDGET = 1_000_000;
-const MAX_TERMS = 20_000;
+export const MAX_TERMS = 20_000;
 
 export type NumberFunction = (ctx: EvalContext) => number;
 

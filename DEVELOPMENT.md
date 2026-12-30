@@ -77,6 +77,9 @@ src/
   simulation/                シミュレーション(```simulation``` ブロック)。Obsidian に依存しない純粋な関数
     expression.ts            文字の数式と LaTeX → 構文木、構文木 → LaTeX / 文字(LaTeX は calc/latex-parser.ts を共用)
     compile.ts               構文木 → 関数(クロージャの組み立て。桁落ちを避ける変形、計算量の上限)
+    spec.ts                  YAML の全設定項目の表(型・既定値・制約・説明)。検証・AI 用コンテキスト・仕様書の元
+    ai-context.ts            AI に渡すコンテキストと docs/simulation-yaml.md の文章
+    pasted.ts                AI の回答から YAML を取り出す
     config.ts                YAML → 設定(既定値・検証・行番号つきの問題)
     yaml.ts                  設定の書き戻し(変わった行だけ。コメント・順序・未知の設定を保持)
     blocks.ts                ノート中のブロックの検出と置き換え(テキスト変更として計算)
@@ -124,6 +127,8 @@ tests/
 ## テンプレートの追加
 
 `src/templates/builtin.ts` に追加します。名前・説明・変数(記号、意味、単位)・適用条件を日英で書き、出典となる教科書等で式を確認してください。`tests/unit/templates.test.ts` が構造を、UI テストが MathJax での描画とエディタでの読み込みを全件検査します。
+
+シミュレーションの YAML に設定項目を足すときは、`src/simulation/spec.ts` の表に型・省略時の値・説明を書きます(この表にない項目は「対応していない項目」として扱われます)。関数は `src/simulation/expression.ts` の表に説明つきで足します。AI 用コンテキストと `docs/simulation-yaml.md` はこの表から作られるので、変更後に `npx vitest run -u` を実行して仕様書を更新してください(古いままだとテストが失敗します)。
 
 シミュレーションのテンプレートは `src/simulation/templates.ts` に YAML で追加します(`{{日本語|English}}` で日英を書き分け)。`tests/unit/simulation-config.test.ts` が両言語の全件を計算して検査します。
 

@@ -12,17 +12,29 @@ import { CalcError, type Expr, type Issue } from "../calc/latex-parser";
 import { compile, EvalContext, run, Slots } from "./compile";
 import { canonicalName, type FormulaSyntax, freeVariables, isValidName, nameLatex, parseFormulaSource } from "./expression";
 import type { MessageKey } from "../i18n";
+import {
+	CONTROL_TYPES,
+	type ControlType,
+	DEFAULTS,
+	DISPLAY_DEFAULTS,
+	DISPLAY_KEYS,
+	type DisplayKey,
+	isKnown,
+	LIMITS,
+	LINE_STYLES,
+	type LineStyle,
+	PRECISION_MODES,
+	SCALE_TYPES,
+	type ScaleType,
+	type Section,
+	SERIES_TYPES,
+	type SeriesType,
+} from "./spec";
+
+export { CONTROL_TYPES, DISPLAY_DEFAULTS, DISPLAY_KEYS, LIMITS, LINE_STYLES, SERIES_TYPES };
+export type { ControlType, DisplayKey, LineStyle, ScaleType, SeriesType };
 
 export const SIMULATION_LANGUAGE = "simulation";
-
-export type ScaleType = "linear" | "logarithmic";
-export type SeriesType = "line" | "scatter" | "bar" | "step";
-export type LineStyle = "solid" | "dashed" | "dotted";
-export type ControlType = "both" | "slider" | "input";
-
-export const SERIES_TYPES: readonly SeriesType[] = ["line", "scatter", "bar", "step"];
-export const LINE_STYLES: readonly LineStyle[] = ["solid", "dashed", "dotted"];
-export const CONTROL_TYPES: readonly ControlType[] = ["both", "slider", "input"];
 
 export interface SimVariable {
 	// As written in the YAML ("omega_n"), its one spelling ("ω_n") and LaTeX ("\omega_{n}").
@@ -85,41 +97,6 @@ export interface SimGraph {
 	zoom: boolean;
 }
 
-export const DISPLAY_KEYS = [
-	"title",
-	"description",
-	"formula",
-	"substitution",
-	"controls",
-	"presets",
-	"result",
-	"reference",
-	"error",
-	"relativeError",
-	"achievementRate",
-	"graph",
-	"reset",
-	"animation",
-] as const;
-export type DisplayKey = (typeof DISPLAY_KEYS)[number];
-
-export const DISPLAY_DEFAULTS: Record<DisplayKey, boolean> = {
-	title: true,
-	description: true,
-	formula: true,
-	substitution: true,
-	controls: true,
-	presets: true,
-	result: true,
-	reference: true,
-	error: false,
-	relativeError: false,
-	achievementRate: false,
-	graph: true,
-	reset: true,
-	animation: true,
-};
-
 export interface SimAnimation {
 	variable: string;
 	// Milliseconds from one end to the other at normal speed.
@@ -161,34 +138,11 @@ export interface SimConfig {
 	unknown: string[];
 }
 
-export const LIMITS = {
-	variables: 30,
-	series: 12,
-	points: 2000,
-	bars: 60,
-	presets: 24,
-	source: 50_000,
-	duration: [200, 600_000],
-	height: [120, 1200],
-} as const;
-
-const KNOWN: Record<string, readonly string[]> = {
-	"": ["title", "description", "formula", "label", "unit", "variables", "series", "reference", "graph", "display", "animation", "collapsed"],
-	variables: ["name", "label", "min", "max", "default", "step", "unit", "digits", "integer", "scale", "presets", "control"],
-	series: ["label", "formula", "color", "type", "lineStyle", "lineWidth", "unit"],
-	reference: ["value", "label"],
-	graph: [
-		"enabled", "x", "type", "color", "lineStyle", "lineWidth", "xScale", "yScale", "xLabel", "yLabel", "xUnit", "yUnit", "xMin", "xMax", "yMin", "yMax",
-		"height", "points", "legend", "grid", "referenceLine", "currentPoint", "currentLine", "zoom",
-	],
-	display: [...DISPLAY_KEYS, "precision", "precisionMode"],
-	animation: ["enabled", "variable", "duration", "loop", "speed"],
-};
-
 type Path = (string | number)[];
 type Raw = Record<string, unknown>;
 
 const isRaw = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
+const within = (value: number, [low, high]: readonly [number, number]) => Math.min(high, Math.max(low, value));
 const own = (raw: Raw, key: string): unknown => (Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : undefined);
 
 // ---------------------------------------------------------------- YAML
@@ -363,11 +317,11 @@ class ConfigReader {
 	}
 
 	private scale(raw: Raw, key: string, path: Path, fallback: ScaleType = "linear"): ScaleType {
-		return this.choice(raw, key, path, ["linear", "logarithmic"], fallback, { log: "logarithmic" });
+		return this.choice(raw, key, path, SCALE_TYPES, fallback, { log: "logarithmic" });
 	}
 
 	// A section that must be a map: { … }.
-	private section(raw: Raw, key: string): Raw | null {
+	private section(raw: Raw, key: Section): Raw | null {
 		const value = own(raw, key);
 		if (value === undefined || value === null) {
 			return null;
@@ -382,9 +336,9 @@ class ConfigReader {
 		return null;
 	}
 
-	private known(raw: Raw, section: string, path: Path) {
+	private known(raw: Raw, section: Section, path: Path) {
 		for (const key of Object.keys(raw)) {
-			if (!KNOWN[section].includes(key)) {
+			if (!isKnown(section, key)) {
 				this.unknown.push([...path, key].join("."));
 			}
 		}
@@ -414,7 +368,7 @@ class ConfigReader {
 			display[key] = this.bool(displayRaw, key, ["display"], DISPLAY_DEFAULTS[key]);
 		}
 		const digits = this.number(displayRaw, "precision", ["display"], null);
-		const mode = this.choice(displayRaw, "precisionMode", ["display"], ["decimals", "significant"], "decimals");
+		const mode = this.choice(displayRaw, "precisionMode", ["display"], PRECISION_MODES, "decimals");
 		return {
 			title: this.text(raw, "title", []),
 			description: this.text(raw, "description", []),
@@ -423,7 +377,7 @@ class ConfigReader {
 			reference,
 			graph: this.graph(raw, graphRaw, variables, animation, reference),
 			display,
-			precision: digits === null ? null : { mode, digits: Math.min(15, Math.max(mode === "significant" ? 1 : 0, Math.round(digits))) },
+			precision: digits === null ? null : { mode, digits: Math.max(mode === "significant" ? 1 : 0, within(Math.round(digits), LIMITS.precision)) },
 			animation,
 			collapsed: this.bool(raw, "collapsed", [], false),
 			problems: this.problems,
@@ -547,7 +501,7 @@ class ConfigReader {
 			default: fit(given ?? min),
 			step,
 			unit: this.text(raw, "unit", path),
-			digits: digits === null ? null : Math.min(12, Math.max(0, Math.round(digits))),
+			digits: digits === null ? null : within(Math.round(digits), LIMITS.digits),
 			integer,
 			scale: usable,
 			presets,
@@ -596,7 +550,7 @@ class ConfigReader {
 			type: this.choice(raw, "type", path, SERIES_TYPES, "line"),
 			color: color || `var(--mle-sim-series-${(slot % 8) + 1})`,
 			lineStyle: this.choice(raw, "lineStyle", path, LINE_STYLES, "solid"),
-			lineWidth: Math.min(8, Math.max(0.5, this.number(raw, "lineWidth", path, 2))),
+			lineWidth: within(this.number(raw, "lineWidth", path, DEFAULTS.lineWidth), LIMITS.lineWidth),
 		};
 	}
 
@@ -679,12 +633,11 @@ class ConfigReader {
 		}
 		const own_ = section ?? {};
 		const x = this.graphVariable(raw, variables);
-		const [shortest, longest] = LIMITS.duration;
 		return {
 			variable: this.variableName(own_, "variable", ["animation"], variables) ?? x ?? variables[0].name,
-			duration: Math.min(longest, Math.max(shortest, this.number(own_, "duration", ["animation"], 5000))),
+			duration: within(this.number(own_, "duration", ["animation"], DEFAULTS.duration), LIMITS.duration),
 			loop: this.bool(own_, "loop", ["animation"], true),
-			speed: Math.min(16, Math.max(0.05, this.number(own_, "speed", ["animation"], 1))),
+			speed: within(this.number(own_, "speed", ["animation"], DEFAULTS.speed), LIMITS.speed),
 		};
 	}
 
@@ -699,7 +652,6 @@ class ConfigReader {
 		const path = ["graph"];
 		const x = this.variableName(section, "x", path, variables) ?? animation?.variable ?? variables[0]?.name ?? "";
 		const variable = variables.find((each) => each.name === x);
-		const [lowest, highest] = LIMITS.height;
 		const graph: SimGraph = {
 			enabled: own(raw, "graph") !== false && this.bool(section, "enabled", path, true) && Boolean(variable),
 			x,
@@ -713,8 +665,8 @@ class ConfigReader {
 			xMax: this.number(section, "xMax", path, null),
 			yMin: this.number(section, "yMin", path, null),
 			yMax: this.number(section, "yMax", path, null),
-			height: Math.min(highest, Math.max(lowest, this.number(section, "height", path, 260))),
-			points: Math.round(this.number(section, "points", path, 300)),
+			height: within(this.number(section, "height", path, DEFAULTS.height), LIMITS.height),
+			points: Math.round(this.number(section, "points", path, DEFAULTS.points)),
 			legend: this.bool(section, "legend", path, null),
 			grid: this.bool(section, "grid", path, true),
 			referenceLine: this.bool(section, "referenceLine", path, reference !== null),
