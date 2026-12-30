@@ -30,7 +30,7 @@ export function problemText(problem: SimProblem): string {
 	if (typeof params.issue === "string") {
 		params.issue = formulaIssueText(JSON.parse(params.issue) as Issue);
 	}
-	if (params.what === "variables" || params.what === "series" || params.what === "limits") {
+	if (params.what === "variables" || params.what === "series" || params.what === "limits" || params.what === "levels") {
 		params.what = t(`sim.what.${params.what}` as MessageKey);
 	}
 	const text = t(problem.key, params);
@@ -52,6 +52,9 @@ export function diagnose(source: string): { errors: string[]; warnings: string[]
 				warnings.push(t("sim.ai.startIssue", { name: itemLabel(item, index, config.title, config.items.length), issue: numberIssueText(result.issue) }));
 			}
 		});
+		if (model.results().some((result) => result.level === "unknown")) {
+			warnings.push(t("sim.levelProblem"));
+		}
 		if (config.graph.enabled) {
 			warnings.push(...limitWarnings(model));
 		}

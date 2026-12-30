@@ -54,6 +54,8 @@ export interface SimVariable {
 	integer: boolean;
 	scale: ScaleType;
 	presets: number[];
+	// Their names, in the same order; empty for those without one.
+	presetLabels: string[];
 	// Only the presets can be chosen. Never true without any.
 	presetOnly: boolean;
 	control: ControlType;
@@ -128,6 +130,22 @@ export interface SimLimit {
 	fill: LimitFill;
 }
 
+// A threshold of a level.
+export interface SimBound {
+	source: string;
+	expr: Expr | null;
+	issue?: Issue;
+}
+
+// What a result means when it lies between `min` and `max`; a level without either is for the rest.
+export interface SimLevel {
+	label: string;
+	min: SimBound | null;
+	max: SimBound | null;
+	// Empty: the usual colour.
+	color: string;
+}
+
 export interface SimProblem {
 	key: MessageKey;
 	params?: Record<string, string | number>;
@@ -145,6 +163,7 @@ export interface SimConfig {
 	items: SimItem[];
 	reference: SimReference | null;
 	limits: SimLimit[];
+	levels: SimLevel[];
 	graph: SimGraph;
 	display: Record<DisplayKey, boolean>;
 	precision: { mode: "decimals" | "significant"; digits: number } | null;
@@ -377,6 +396,7 @@ class ConfigReader {
 		const items = this.items(raw, graphRaw, names);
 		const reference = this.reference(raw, names);
 		const limits = this.limits(raw, names);
+		const levels = this.levels(raw, names, [...limits, ...(reference ? [reference] : [])]);
 		if (this.yaml.raw) {
 			if (variables.length === 0) {
 				this.report("error", ["variables"], "sim.error.noVariables");
@@ -399,6 +419,7 @@ class ConfigReader {
 			items,
 			reference,
 			limits,
+			levels,
 			graph: this.graph(raw, graphRaw, variables, animation, reference),
 			display,
 			precision: digits === null ? null : { mode, digits: Math.max(mode === "significant" ? 1 : 0, within(Math.round(digits), LIMITS.precision)) },
@@ -499,16 +520,23 @@ class ConfigReader {
 			this.report("warning", [...path, "default"], "sim.error.defaultRange", { name: key, value: given });
 		}
 		const presets: number[] = [];
+		const presetLabels: string[] = [];
 		const rawPresets = own(raw, "presets");
 		if (Array.isArray(rawPresets)) {
 			rawPresets.slice(0, LIMITS.presets).forEach((each: unknown, index) => {
-				const number = constantValue(each);
+				// "206", or "{value: 206, label: Steel}".
+				const place = [...path, "presets", index];
+				if (isRaw(each)) {
+					this.known(each, "presets", place);
+				}
+				const number = constantValue(isRaw(each) ? own(each, "value") : each);
 				if (number === null) {
-					this.wrongValue([...path, "presets", index], each);
+					this.wrongValue(place, isRaw(each) ? own(each, "value") : each);
 				} else if (number < min || number > max) {
 					this.report("warning", [...path, "presets", index], "sim.error.presetRange", { name: key, value: number });
 				} else {
 					presets.push(fit(number));
+					presetLabels.push(isRaw(each) ? this.text(each, "label", place) : "");
 				}
 			});
 		} else if (rawPresets !== undefined && rawPresets !== null) {
@@ -542,6 +570,7 @@ class ConfigReader {
 			integer,
 			scale: usable,
 			presets,
+			presetLabels,
 			presetOnly,
 			control: this.choice(raw, "control", path, CONTROL_TYPES, "both"),
 		};
@@ -685,6 +714,45 @@ class ConfigReader {
 				fill: this.choice(entry, "fill", path, LIMIT_FILLS, "none"),
 			};
 		});
+	}
+
+	// `named`: the limits and the reference, whose names stand for their values.
+	private levels(raw: Raw, names: ReadonlySet<string>, named: readonly (SimLimit | SimReference)[]): SimLevel[] {
+		const value = own(raw, "levels");
+		if (value === undefined || value === null) {
+			return [];
+		}
+		if (!Array.isArray(value)) {
+			this.report("error", ["levels"], "sim.error.levelsList");
+			return [];
+		}
+		if (value.length > LIMITS.levels) {
+			this.report("error", ["levels"], "sim.error.tooMany", { what: "levels", max: LIMITS.levels });
+		}
+		const levels = value.slice(0, LIMITS.levels).map((each: unknown, index) => {
+			const path = ["levels", index];
+			const entry: Raw = isRaw(each) ? each : {};
+			if (!isRaw(each)) {
+				this.wrongValue(path, each);
+			}
+			this.known(entry, "levels", path);
+			const bound = (key: "min" | "max"): SimBound | null => {
+				const given = own(entry, key);
+				if (given === undefined || given === null || given === "") {
+					return null;
+				}
+				const text = typeof given === "string" ? given.trim() : "";
+				const other = text && !names.has(canonicalName(text)) ? named.find((each) => each.label === text) : undefined;
+				const { source, expr, issue } = other ?? this.formula(given, [...path, key], names);
+				return { source, expr, issue };
+			};
+			return { label: this.text(entry, "label", path), min: bound("min"), max: bound("max"), color: this.color(entry, path, "") };
+		});
+		const rest = levels.findIndex((level) => !level.min && !level.max);
+		if (rest >= 0 && rest < levels.length - 1) {
+			this.report("warning", ["levels", rest], "sim.error.levelUnused", { n: rest + 1 });
+		}
+		return levels;
 	}
 
 	// ---- graph and animation

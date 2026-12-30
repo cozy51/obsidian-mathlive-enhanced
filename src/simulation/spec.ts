@@ -63,6 +63,8 @@ export const LIMITS = {
 	series: 12,
 	// Lines of allowed values ("limits").
 	limits: 12,
+	// Meanings of the result ("levels").
+	levels: 12,
 	points: 2000,
 	bars: 60,
 	presets: 24,
@@ -87,7 +89,7 @@ export function say([ja, en]: Bilingual): string {
 
 // ---------------------------------------------------------------- the settings
 
-export type FieldType = "text" | "number" | "integer" | "boolean" | "formula" | "variable" | "numbers" | "color" | "map" | "list";
+export type FieldType = "text" | "number" | "integer" | "boolean" | "formula" | "variable" | "presets" | "threshold" | "color" | "map" | "list";
 
 export interface Field {
 	// One of the listed words, or a kind of value.
@@ -115,7 +117,7 @@ for (const [key, field] of Object.entries(LINE_FIELDS)) {
 	MAIN_LINE_FIELDS[key] = { ...field, about: [`formula の線の設定。${ja}`, `for formula's line: ${en}`] };
 }
 
-export const SECTIONS = ["", "variables", "series", "reference", "limits", "graph", "display", "animation"] as const;
+export const SECTIONS = ["", "variables", "presets", "series", "reference", "limits", "levels", "graph", "display", "animation"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const SPEC: Record<Section, Record<string, Field>> = {
@@ -129,6 +131,7 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		series: { type: "list", about: [`比較する数式の一覧。最大 ${LIMITS.series} 個`, `formulas to compare, at most ${LIMITS.series}`] },
 		reference: { type: "map", about: ["結果と比べる基準値", "a value to compare the result with"] },
 		limits: { type: "list", about: [`許容値・規格値・目標値の一覧。グラフに水平線で示す。最大 ${LIMITS.limits} 個`, `allowed, standard or target values, shown as horizontal lines in the graph, at most ${LIMITS.limits}`] },
+		levels: { type: "list", about: [`計算結果の意味付け。しきい値で分類し、名称と色で示す。最大 ${LIMITS.levels} 個`, `what the result means: sorted by thresholds into names and colours, at most ${LIMITS.levels}`] },
 		graph: { type: "map", about: ["グラフの設定。graph: false で非表示", "the graph. graph: false hides it"] },
 		display: { type: "map", about: ["表示する項目と桁数", "what to show, and how many digits"] },
 		animation: { type: "map", about: ["アニメーション。書いたときだけ有効", "the animation; only there when written"] },
@@ -145,9 +148,13 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		digits: { type: "integer", fallback: AUTO, range: LIMITS.digits, about: ["変数の値の小数点以下の桁数", "decimals shown for the variable"] },
 		integer: { type: "boolean", fallback: false, about: ["整数だけにする", "whole numbers only"] },
 		scale: { type: SCALE_TYPES, fallback: "linear", about: ["スライダーの目盛り。logarithmic は min が 0 より大きいときだけ", "the slider's scale; logarithmic needs min above 0"] },
-		presets: { type: "numbers", about: [`ワンタップで選べる値。例: [1, 10, 100]。min〜max の範囲内で最大 ${LIMITS.presets} 個`, `values to pick with one tap, such as [1, 10, 100]; from min to max, at most ${LIMITS.presets}`] },
+		presets: { type: "presets", about: [`ワンタップで選べる値。例: [1, 10, 100]。名称を付ける項目は {value, label} で書く。min〜max の範囲内で最大 ${LIMITS.presets} 個`, `values to pick with one tap, such as [1, 10, 100], or {value, label} to name one; from min to max, at most ${LIMITS.presets}`] },
 		presetOnly: { type: "boolean", fallback: false, about: ["true なら、スライダー・数値入力・アニメーションのすべてで presets の値だけを使う(step は無視)。presets が必須で、default も presets の値にする", "true: slider, number box and animation use only the values in presets (step is ignored). Needs presets, and a default that is one of them"] },
 		control: { type: CONTROL_TYPES, fallback: "both", about: ["操作方法。両方・スライダーのみ・数値入力のみ", "slider and number, slider only, or number only"] },
+	},
+	presets: {
+		value: { type: "number", required: true, about: ["値", "the value"] },
+		label: { type: "text", about: ["名称(材質名・規格名など)。短くする。ボタンと、同じ値のときの現在値に出る", "its name (a material, a standard …), kept short. Shown on the button, and beside the current value when that is the same"] },
 	},
 	series: {
 		label: { type: "text", fallback: ["数式 1 など", "Formula 1 and so on"], about: ["凡例に出る名前", "name in the legend"] },
@@ -166,6 +173,12 @@ export const SPEC: Record<Section, Record<string, Field>> = {
 		lineStyle: { ...LINE_FIELDS.lineStyle, fallback: "dashed" },
 		lineWidth: { ...LINE_FIELDS.lineWidth, fallback: DEFAULTS.limitWidth },
 		fill: { type: LIMIT_FILLS, fallback: "none", about: ["許容範囲の塗りつぶし。`below` は線より下、`above` は線より上を許容範囲とし、すべてを同時に満たす範囲だけを薄い緑で塗る。`none` は線だけ", "shades the allowed range: `below` or `above` the line. Only the range that meets all of them is shaded, in light green. `none`: only the line"] },
+	},
+	levels: {
+		label: { type: "text", about: ["名称。計算結果の横に出る", "the name, shown beside the result"] },
+		max: { type: "threshold", about: ["結果がこの値以下のときに当てはまる", "applies when the result is this or less"] },
+		min: { type: "threshold", about: ["結果がこの値以上のときに当てはまる", "applies when the result is this or more"] },
+		color: { type: "color", fallback: ["通常の色", "the usual colour"], about: ["結果の文字とグラフの現在位置の色。\"#16A34A\" のように必ず引用符で囲む", "colour of the result and of the current point in the graph, always quoted: \"#16A34A\""] },
 	},
 	graph: {
 		enabled: { type: "boolean", fallback: true, about: ["グラフを表示する", "show the graph"] },

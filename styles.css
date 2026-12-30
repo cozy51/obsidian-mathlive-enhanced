@@ -2053,6 +2053,31 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   border-color: var(--text-error, var(--color-red)) !important;
 }
 
+/* The name of the current value; the number box is then only as wide as its number. */
+.mle-sim-control-value.has-names {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.mle-sim-preset-name {
+  max-width: 9em;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-weight: var(--font-normal, 400);
+  font-size: var(--font-ui-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@supports (field-sizing: content) {
+  .mle-sim .has-names input.mle-sim-input {
+    field-sizing: content;
+    width: auto;
+    min-width: 2.5em;
+    max-width: 7em;
+  }
+}
+
 .mle-sim-unit {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
@@ -2130,6 +2155,18 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
   transition: background-color 120ms, transform 120ms;
+}
+
+.mle-sim-preset-label {
+  max-width: 9em;
+  margin-inline-end: 5px;
+  overflow: hidden;
+  color: var(--text-normal);
+  text-overflow: ellipsis;
+}
+
+.mle-sim-preset.is-active .mle-sim-preset-label {
+  color: inherit;
 }
 
 .mle-sim button.mle-sim-preset:hover {
@@ -2253,6 +2290,45 @@ button.mle-category-tab.is-active:not(.clickable-icon) {
   font-size: clamp(26px, 6cqi, 36px);
   line-height: 1.25;
   overflow-wrap: anywhere;
+}
+
+/* What the result means: a name beside it, both in the name's colour. */
+.mle-sim-result-meaning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  max-width: 100%;
+}
+
+.mle-sim-level {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--mle-sim-soft);
+  color: var(--text-muted);
+  font-weight: var(--font-medium, 500);
+  font-size: var(--font-ui-small);
+}
+
+.mle-sim-level:empty {
+  display: none;
+}
+
+.mle-sim-result-label > .mle-sim-level {
+  margin-inline-start: 8px;
+}
+
+.mle-sim .mle-sim-results .mle-sim-result-value.has-level,
+.mle-sim-level.has-level {
+  color: var(--mle-sim-level);
+}
+
+/* Small text nearer to the text's colour, to stay legible in both themes. */
+@supports (color: color-mix(in srgb, red, blue)) {
+  .mle-sim-level.has-level {
+    background: color-mix(in srgb, var(--mle-sim-level) 14%, transparent);
+    color: color-mix(in srgb, var(--mle-sim-level) 75%, var(--text-normal));
+  }
 }
 
 .mle-sim-result-value.is-issue {

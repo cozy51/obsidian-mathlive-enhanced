@@ -82,6 +82,70 @@ animation:
   variable: t
   duration: 5000`;
 
+const DEFLECTION = `title: 片持ち梁の先端たわみ
+formula: F*L^3/(3*E*1000*I)
+label: たわみ
+unit: mm
+
+variables:
+  E:
+    label: 縦弾性係数
+    min: 10
+    max: 250
+    default: 206
+    unit: GPa
+    presets:
+      - value: 70
+        label: アルミ
+      - value: 110
+        label: チタン
+      - value: 193
+        label: ステンレス
+      - value: 206
+        label: 鋼
+  F:
+    label: 荷重
+    min: 0
+    max: 1000
+    default: 500
+    unit: "N"
+  L:
+    label: 長さ
+    min: 100
+    max: 1000
+    default: 500
+    unit: mm
+  I:
+    label: 断面二次モーメント
+    min: 1000
+    max: 100000
+    default: 20000
+    unit: mm^4
+  allow:
+    label: 許容たわみ
+    min: 1
+    max: 20
+    default: 8
+    unit: mm
+
+limits:
+  - label: 許容値
+    value: allow
+    fill: below
+
+levels:
+  - label: 目標範囲内
+    max: allow*0.5      # 許容値の半分を設計目標とする
+    color: "#16A34A"
+  - label: 許容範囲内
+    max: 許容値         # limits の label で、同じ値を使う
+    color: "#D97706"
+  - label: 許容値超過   # 条件なし = それ以外
+    color: "#DC2626"
+
+graph:
+  x: L`;
+
 const block = (yaml) => "```simulation\n" + yaml + "\n```\n";
 // The cursor starts on the first line: in a block there, Live Preview would show its source.
 const only = (yaml) => `冒頭\n\n${block(yaml)}`;
@@ -634,6 +698,74 @@ limits: [${limits}]`);
 		await expect(d).toHaveValue("36");
 	});
 
+	test("presets have names, and the result a meaning with its colour", async ({ page, obsidian }) => {
+		const text = (more = "") => `formula: F/E
+label: たわみ
+unit: mm
+variables:
+  E: {min: 10, max: 250, default: 206, unit: GPa, presets: [{value: 70, label: アルミ}, {value: 110, label: "とても長い名称のチタン合金 Ti-6Al-4V"}, 193, {value: 206, label: 鋼}]}
+  F: {min: 0, max: 5000, default: 1000}
+  allow: {min: 0, max: 20, default: 10}
+limits:
+  - {label: 許容値, value: allow, fill: below}
+levels:
+  - {label: 目標範囲内, max: allow*0.5, color: "#16A34A"}
+  - {label: 許容範囲内, max: 許容値, color: "#D97706"}
+  - {label: 許容値超過, color: "#DC2626"}${more}`;
+		await openNote(page, obsidian, only(text()));
+		const sim = sims(page).first();
+		const control = sim.locator('.mle-sim-control[data-variable="E"]');
+		const name = control.locator(".mle-sim-preset-name");
+		const level = sim.locator(".mle-sim-level");
+		const marker = sim.locator(".mle-sim-marker");
+		await expect(control.locator(".mle-sim-preset")).toHaveText(["アルミ70", "とても長い名称のチタン合金 Ti-6Al-4V110", "193", "鋼206"]);
+		await expect(name).toHaveText("鋼");
+		await expect(level).toHaveText("目標範囲内");
+		await expect(result(sim)).toHaveCSS("color", "rgb(22, 163, 74)");
+		await expect(marker).toHaveCSS("fill", "rgb(22, 163, 74)");
+		await control.locator(".mle-sim-preset").nth(1).click();
+		await expect(name).toContainText("チタン合金");
+		await expect(level).toHaveText("許容範囲内");
+		await expect(marker).toHaveCSS("fill", "rgb(217, 119, 6)");
+		// A long name is cut short, never the layout.
+		expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+		for (const width of ["420px", "300px"]) {
+			await sim.evaluate((el, width) => el.setCssStyles({ width }), width);
+			expect(await control.evaluate((el) => {
+				const right = el.getBoundingClientRect().right + 1;
+				return [...el.querySelectorAll("*")].every((each) => each.getBoundingClientRect().right <= right || each.closest(".mle-sim-slider"));
+			})).toBe(true);
+		}
+		await sim.evaluate((el) => el.setCssStyles({ width: "" }));
+		await control.locator(".mle-sim-preset").nth(0).click();
+		await expect(level).toHaveText("許容値超過");
+		await expect(result(sim)).toHaveCSS("color", "rgb(220, 38, 38)");
+		await expect(marker).toHaveCSS("fill", "rgb(220, 38, 38)");
+		// The threshold follows its variable; a value that isn't a preset has no name.
+		await input(sim, "allow").fill("20");
+		await input(sim, "allow").press("Enter");
+		await expect(level).toHaveText("許容範囲内");
+		await input(sim, "E").fill("200");
+		await input(sim, "E").press("Enter");
+		await expect(name).toHaveText("");
+		await expect(level).toHaveText("目標範囲内");
+		expect(await noteText(page)).toBe(only(text()));
+
+		// Several formulas: each its own. A threshold that can't be calculated stops nothing.
+		await openNote(page, obsidian, only("series: [{label: a, formula: x}, {label: b, formula: 20*x}]\nvariables: {x: {min: 0, max: 9, default: 1}, k: {min: 0, max: 9, default: 1}}\nlevels: [{label: 小, max: 10/k, color: \"#16A34A\"}, {label: 大, color: \"#DC2626\"}]"));
+		await expect(level).toHaveText(["小", "大"]);
+		await expect(marker.nth(1)).toHaveCSS("fill", "rgb(220, 38, 38)");
+		await input(sim, "k").fill("0");
+		await input(sim, "k").press("Enter");
+		await expect(level).toHaveText(["判定できません", "判定できません"]);
+		await expect(result(sim, 1)).toHaveText(/^20/);
+
+		// Without the new settings: as before.
+		await openNote(page, obsidian, only("formula: x\nvariables: {x: {min: 0, max: 9, default: 1, presets: [1, 2]}}"));
+		await expect(sim.locator(".mle-sim-preset")).toHaveText(["1", "2"]);
+		await expect(sim.locator(".mle-sim-preset-name, .mle-sim-level, .mle-sim-result-meaning, .has-level")).toHaveCount(0);
+	});
+
 	test("thousands are separated for the eye only, and the formula folds", async ({ page, obsidian }) => {
 		await openNote(page, obsidian, only(`${ROD.replace("default: 40", "default: 1500")}`));
 		const sim = sims(page).first();
@@ -850,13 +982,61 @@ test.describe("making and editing", () => {
 		await editor(page).locator(".mle-segmented button", { hasText: "フォーム" }).click();
 		await expect(cards.nth(1).locator("input").nth(1)).toHaveValue("15*k");
 		await expect(cards.nth(1).locator("select").nth(1)).toHaveValue("below");
+		await cards.nth(1).locator("input").nth(0).fill("許容上限値");
 		await cards.nth(0).locator("button[aria-label='削除']").click();
 		await expect(cards).toHaveCount(1);
 		await editor(page).locator(".mle-sim-save").click();
 		await expect(editor(page)).toHaveCount(0);
 		const saved = await noteText(page);
 		expect(saved).not.toContain("許容下限");
-		expect(saved).toContain('limits:\n  - value: 15*k\n    label: 許容上限\n    lineStyle: dotted\n    fill: below\n    color: "#D97706"');
+		expect(saved).toContain('limits:\n  - value: 15*k\n    label: 許容上限値\n    lineStyle: dotted\n    fill: below\n    color: "#D97706"');
+	});
+
+	test("names of presets and the meaning of the result in the form", async ({ page, obsidian }) => {
+		const text = "formula: 1000/E\nvariables:\n  E:\n    min: 10\n    max: 250\n    default: 206 # 鋼\n    presets: [70, 206]\nlimits:\n  - label: 許容値\n    value: 5\n    fill: below";
+		await openNote(page, obsidian, block(text));
+		await runCommand(page, "edit-simulation");
+		await expect(editor(page)).toBeVisible();
+		const section = (name) => editor(page).locator(`.mle-sim-section[data-section='${name}']`);
+		const preview = editor(page).locator(".mle-sim-preview");
+		const presets = section("variables").locator("input.is-presets");
+		await expect(presets).toHaveValue("70, 206");
+		await presets.fill("70=アルミ, 100, 206=鋼");
+		await expect(preview.locator(".mle-sim-preset")).toHaveText(["アルミ70", "100", "鋼206"]);
+		await expect(preview.locator(".mle-sim-preset-name")).toHaveText("鋼");
+		// Out of the way until it is wanted, then two levels on the limit's sides.
+		await expect(section("levels")).not.toHaveAttribute("open", "");
+		await section("levels").locator("summary").click();
+		await section("levels").locator(".mle-sim-add-level").click();
+		const cards = section("levels").locator(".mle-sim-card");
+		await expect(cards).toHaveCount(2);
+		await expect(cards.nth(0).locator("input[type=text]").nth(1)).toHaveValue("許容値");
+		await expect(preview.locator(".mle-sim-level")).toHaveText("範囲内");
+		// What was typed just before a button is pressed stays.
+		await cards.nth(0).locator("input[type=text]").nth(0).fill("合格");
+		await section("levels").locator(".mle-sim-add-level").click();
+		await expect(cards).toHaveCount(3);
+		await expect(cards.nth(0).locator("input[type=text]").nth(0)).toHaveValue("合格");
+		await cards.nth(0).locator("input[type=text]").nth(0).fill("適合");
+		await cards.nth(0).locator("button[aria-label='下へ移動']").click();
+		await expect(cards.nth(1).locator("input[type=text]").nth(0)).toHaveValue("適合");
+		await cards.nth(1).locator("button[aria-label='上へ移動']").click();
+		await expect(cards.nth(0).locator("input[type=text]").nth(0)).toHaveValue("適合");
+		await cards.nth(1).locator("input[type=text]").nth(0).fill("注意");
+		await cards.nth(1).locator("input[type=text]").nth(1).fill("許容値*2");
+		await expect(preview.locator(".mle-sim-problems")).toBeVisible();
+		await cards.nth(1).locator("input[type=text]").nth(1).fill("2*5");
+		await expect(preview.locator(".mle-sim-problems")).toHaveCount(0);
+		await editor(page).locator(".mle-segmented button", { hasText: "YAML" }).click();
+		await editor(page).locator(".mle-segmented button", { hasText: "フォーム" }).click();
+		await expect(presets).toHaveValue("70=アルミ, 100, 206=鋼");
+		await expect(cards.nth(1).locator("input[type=text]").nth(1)).toHaveValue("2*5");
+		await cards.nth(0).locator("input[type=text]").nth(0).fill("良い");
+		await editor(page).locator(".mle-sim-save").click();
+		await expect(editor(page)).toHaveCount(0);
+		const saved = await noteText(page);
+		expect(saved).toContain("default: 206 # 鋼\n    presets:\n      - value: 70\n        label: アルミ\n      - 100\n      - value: 206\n        label: 鋼\n");
+		expect(saved).toContain('levels:\n  - label: 良い\n    max: 許容値\n    color: "#16A34A"\n  - max: 2*5\n    color: "#D97706"\n    label: 注意\n  - label: 範囲外\n    color: "#DC2626"');
 	});
 
 	test("typing in MathLive's field changes the definition", async ({ page, obsidian }) => {
@@ -956,6 +1136,29 @@ test("simulations look right in both themes, wide and narrow", async ({ page, ob
 	await page.locator(".mle-sim-templates-modal .mle-template-row[data-id='damped']").click();
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: path.join(SHOTS, "light-simulation-templates.png") });
+	await page.keyboard.press("Escape");
+	await expect(page.locator(".mle-sim-templates-modal")).toHaveCount(0);
+	await openNote(page, obsidian, only(DEFLECTION));
+	await page.evaluate(() => {
+		window.app.workspace.leftSplit.collapse();
+		window.app.vault.setConfig("readableLineLength", false);
+		return true;
+	});
+	await expect(sims(page).first().locator(".mle-sim-level")).toHaveText("許容範囲内");
+	await page.waitForTimeout(500);
+	await sims(page).first().screenshot({ path: path.join(SHOTS, "light-simulation-levels.png") });
+	await page.evaluate(() => window.app.changeTheme("obsidian"));
+	await page.waitForTimeout(300);
+	await sims(page).first().screenshot({ path: path.join(SHOTS, "dark-simulation-levels.png") });
+	await page.evaluate(() => {
+		window.app.changeTheme("moonstone");
+		window.app.workspace.leftSplit.expand();
+		window.app.vault.setConfig("readableLineLength", true);
+		return true;
+	});
+	await runCommand(page, "insert-simulation-template");
+	await page.locator(".mle-sim-templates-modal .mle-template-row[data-id='damped']").click();
+	await page.waitForTimeout(500);
 	// Long formulas scroll by themselves, not the whole preview: narrow enough for any font.
 	await page.locator(".mle-sim-templates-modal .mle-template-detail").evaluate((el) => el.setCssStyles({ width: "340px", flex: "none" }));
 	await page.waitForTimeout(300);
